@@ -46,6 +46,13 @@ async fn shell(cx: &Cx, slot: Result) -> Result {
 
     let name = crate::app_settings::name(cx).await;
 
+    // The plan's name first: with several open, the tab is all there is to
+    // tell them apart, and the start is what survives a narrow tab.
+    let title = match &project {
+        Some(project) => format!("{} - {name}", project.name),
+        None => name.clone(),
+    };
+
     let memo_open = query_params::<MemoOpen>(cx)
         .ok()
         .and_then(|query| query.memo.clone())
@@ -79,7 +86,7 @@ async fn shell(cx: &Cx, slot: Result) -> Result {
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>(&name)</title>
+                <title>(&title)</title>
                 topcoat::dev::script()
                 <link rel="icon" type="image/svg+xml" href=(static_files::favicon())>
                 <link rel="stylesheet" href=(static_files::tailwind_css())>

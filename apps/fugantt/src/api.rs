@@ -876,6 +876,26 @@ async fn follow_on(
                 &today,
             );
             history::record(cx, entry).await?;
+
+            // Finished without ever being marked as started: it started some
+            // time today at the latest, and an end with no start draws no bar.
+            // Only alongside a fresh end, so a start can never land after one
+            // somebody already typed in.
+            let start = history::current_value(cx, task_id, "actual_start").await;
+
+            if start.is_empty() {
+                write_cell(cx, task_id, &user.id, "actual_start = ?1", today.clone()).await?;
+                let entry = note(
+                    project_id,
+                    task_id,
+                    name,
+                    user.display(),
+                    "実施開始",
+                    "",
+                    &today,
+                );
+                history::record(cx, entry).await?;
+            }
         }
     }
 

@@ -33,21 +33,28 @@ fn midpoint(a: &str, b: Option<&str>) -> String {
     if let Some(b) = b {
         // A shared prefix cannot move, so carry it over and split what is left.
         let shared = a
-            .bytes()
-            .chain(std::iter::repeat(DIGITS[0]))
-            .zip(b.bytes())
+            .chars()
+            .chain(std::iter::repeat('a'))
+            .zip(b.chars())
             .take_while(|(a, b)| a == b)
             .count();
 
         if shared > 0 {
-            let rest = a.get(shared..).unwrap_or("");
-            return format!("{}{}", &b[..shared], midpoint(rest, Some(&b[shared..])));
+            let a_split = byte_at_char(a, shared);
+            let b_split = byte_at_char(b, shared);
+            return format!(
+                "{}{}",
+                &b[..b_split],
+                midpoint(&a[a_split..], Some(&b[b_split..]))
+            );
         }
     }
 
-    let low = a.bytes().next().map_or(0, index_of);
+    let first_a = a.chars().next();
+    let first_b = b.and_then(|b| b.chars().next());
+    let low = first_a.map_or(0, index_of);
     let high = match b {
-        Some(b) => b.bytes().next().map_or(0, index_of),
+        Some(_) => first_b.map_or(0, index_of),
         None => DIGITS.len(),
     };
 
@@ -56,17 +63,23 @@ fn midpoint(a: &str, b: Option<&str>) -> String {
         return char::from(DIGITS[(low + high) / 2]).to_string();
     }
 
-    match b {
-        // Adjacent digits, but `b` has more to it: borrowing its first digit
+    match (b, first_b) {
+        // Adjacent digits, but `b` has more to it: borrowing its first character
         // alone already lands below it.
-        Some(b) if b.len() > 1 => b[..1].to_owned(),
-        // Otherwise keep `a`'s first digit and find room further right.
-        _ => format!(
-            "{}{}",
-            a.get(..1).unwrap_or("a"),
-            midpoint(a.get(1..).unwrap_or(""), None)
-        ),
+        (Some(b), Some(first)) if b.len() > first.len_utf8() => b[..first.len_utf8()].to_owned(),
+        // Otherwise keep `a`'s first character and find room further right.
+        _ => {
+            let head = first_a.map_or("a", |ch| &a[..ch.len_utf8()]);
+            let tail = first_a.map_or("", |ch| &a[ch.len_utf8()..]);
+            format!("{head}{}", midpoint(tail, None))
+        }
     }
+}
+
+fn byte_at_char(text: &str, count: usize) -> usize {
+    text.char_indices()
+        .nth(count)
+        .map_or(text.len(), |(index, _)| index)
 }
 
 /// Where a character sits in the alphabet the keys are made of.
@@ -76,8 +89,8 @@ fn midpoint(a: &str, b: Option<&str>) -> String {
 /// a position off the end of the alphabet used to overflow, and an overflow in
 /// a handler answers with a dropped connection: the browser sits there holding
 /// a keystroke that will never come back, which looks exactly like a hung app.
-fn index_of(digit: u8) -> usize {
-    usize::from(digit.clamp(DIGITS[0], DIGITS[DIGITS.len() - 1]) - DIGITS[0])
+fn index_of(digit: char) -> usize {
+    (digit.clamp('a', 'z') as u32 - 'a' as u32) as usize
 }
 
 #[cfg(test)]
@@ -144,6 +157,12 @@ mod tests {
         assert!(!between(Some("000123"), None).is_empty());
         assert!(!between(Some("ZZZ"), Some("aaa")).is_empty());
         assert!(!between(None, Some("42")).is_empty());
+        // Multi-byte UTF-8 keys from hand-edited imports must never slice across
+        // a character boundary.
+        let mid = between(Some("あ"), Some("い"));
+        assert!("あ" < mid.as_str() && mid.as_str() < "い", "{mid}");
+        assert!(!between(Some("あa"), Some("あz")).is_empty());
+        assert!(!between(None, Some("日本語")).is_empty());
     }
 
     /// Keys with a shared prefix are the ones a naive midpoint gets wrong.

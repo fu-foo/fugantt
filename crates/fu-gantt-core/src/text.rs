@@ -130,16 +130,14 @@ pub fn waits(value: &str, today: Date) -> Result<String, TextError> {
         }
 
         let (range, reason) = split_reason(part);
-        let range = range.replace(' ', "");
 
         let (from, to) = range
             .split_once(['〜', '~', '～'])
-            .or_else(|| range.split_once(" - "))
             .or_else(|| split_dash_range(&range))
             .ok_or(TextError::WaitShape)?;
 
-        let from = wait_date(from, today)?;
-        let to = to.trim();
+        let from = wait_date(&from.replace(' ', ""), today)?;
+        let to = to.replace(' ', "");
 
         // No end written means it is still waiting.
         if to.is_empty() {
@@ -147,7 +145,7 @@ pub fn waits(value: &str, today: Date) -> Result<String, TextError> {
             continue;
         }
 
-        let to = wait_date(to, today)?;
+        let to = wait_date(&to, today)?;
         let (from, to) = if to < from { (to, from) } else { (from, to) };
 
         stored.push(with_reason(&format!("{from}/{to}"), &reason));
@@ -342,6 +340,10 @@ mod tests {
         assert_eq!(
             waits("8/17〜8/21 他部署, 9/1〜", today),
             Ok("2026-08-17/2026-08-21:他部署\n2026-09-01/".to_owned())
+        );
+        assert_eq!(
+            waits("2026-08-17 - 2026-08-21 承認待ち", today),
+            Ok("2026-08-17/2026-08-21:承認待ち".to_owned())
         );
         // Written backwards is still that range.
         assert_eq!(

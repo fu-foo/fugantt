@@ -134,10 +134,13 @@ async fn serve(settings: config::Loaded) -> Result<(), Box<dyn Error>> {
             .display()
     );
 
+    let hub = live::Hub::default();
+
     // The Japanese holidays for last year, this year and next, kept filled in
     // without anybody having to remember: at start, and then through the day so
     // a server left running over New Year picks up the new year by itself.
     let calendar = pool.clone();
+    let calendar_hub = hub.clone();
     tokio::spawn(async move {
         loop {
             match holidays::keep_filled(&calendar, clock::today()).await {
@@ -147,6 +150,7 @@ async fn serve(settings: config::Loaded) -> Result<(), Box<dyn Error>> {
                             .bind(db::now())
                             .execute(&calendar)
                             .await;
+                    live::announce_all(&calendar, &calendar_hub, "祝日").await;
                 }
                 Ok(false) => {}
                 Err(error) => eprintln!("祝日を入れられませんでした: {error}"),
@@ -182,7 +186,7 @@ async fn serve(settings: config::Loaded) -> Result<(), Box<dyn Error>> {
                 .build(),
         )
         .app_context(db::Db(pool))
-        .app_context(live::Hub::default())
+        .app_context(hub)
         .app_context(ratelimit::Attempts::default())
         .layer(notfound::NotFound)
         // Registered last, so it runs outermost: its headers land on the error

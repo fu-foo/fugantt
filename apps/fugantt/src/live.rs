@@ -6,18 +6,19 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
+use sqlx::SqlitePool;
 use tokio::sync::broadcast;
 use topcoat::context::{Cx, app_context};
 
 pub use fu_gantt_core::wire::{CELL, LiveChange as Change, PLAN};
 
 /// One broadcast channel per project, created on first use.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Hub {
-    channels: Mutex<HashMap<String, broadcast::Sender<Change>>>,
+    channels: Arc<Mutex<HashMap<String, broadcast::Sender<Change>>>>,
 }
 
 /// How many changes a slow client can fall behind before it is dropped. It
@@ -51,18 +52,23 @@ impl Hub {
 /// — which is the right answer whether or not the plan it was showing is even
 /// there any more.
 pub async fn announce_everything(cx: &Cx) {
+    announce_all(crate::db::pool(cx), hub(cx), "バックアップの復元").await;
+}
+
+/// Announces every project's current revision to its open screens.
+pub async fn announce_all(pool: &SqlitePool, hub: &Hub, actor: &str) {
     let projects = sqlx::query_as::<_, (String, i64)>("SELECT id, revision FROM projects")
-        .fetch_all(crate::db::pool(cx))
+        .fetch_all(pool)
         .await
         .unwrap_or_default();
 
     for (id, revision) in projects {
-        hub(cx).publish(
+        hub.publish(
             &id,
             Change {
                 revision,
                 task_id: None,
-                actor: "バックアップの復元".to_owned(),
+                actor: actor.to_owned(),
                 client: None,
                 kind: PLAN,
             },

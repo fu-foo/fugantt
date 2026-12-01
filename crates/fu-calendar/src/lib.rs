@@ -5,8 +5,9 @@
 //! rules rather than a list: two of the days move with the equinoxes, four are
 //! "the nth Monday", and two more are produced by holidays landing badly.
 //!
-//! Valid from 2020, when 天皇誕生日 moved to 2月23日 and 体育の日 became
-//! スポーツの日. Earlier years would need the older names and dates.
+//! Valid from 2022, under the standing rules after 天皇誕生日 moved to 2月23日,
+//! 体育の日 became スポーツの日, and the 2020–2021 Olympic one-off shifts ended.
+//! Earlier years would need the older names, dates, or one-off shifts.
 //!
 //! This crate depends on nothing. Whoever uses it has already chosen a date
 //! library, and it is not this crate's place to bring a second one: the `jiff`

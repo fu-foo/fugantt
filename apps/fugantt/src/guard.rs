@@ -127,6 +127,9 @@ fn same_origin(parts: &http::request::Parts) -> bool {
     let headers = &parts.headers;
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
 
+    // Setting a custom Authorization header from another origin requires a CORS
+    // preflight, which this server never grants. An invalid token still hits the
+    // route's own check and is refused with 403 there.
     if text("authorization").is_some_and(|value| value.starts_with("Bearer ")) {
         return true;
     }

@@ -79,6 +79,9 @@ pub fn of(ja: &str) -> Option<&'static str> {
         }
         "SQLite のファイルではありません。" => "That is not a SQLite file.",
         "fugantt のバックアップではありません。" => "That is not a fugantt backup.",
+        "バックアップの整合性が壊れています。" => {
+            "The backup's references are inconsistent."
+        }
         "ファイルを開けませんでした。" => "The file could not be opened.",
         "ファイルが選ばれていません。" => "No file was chosen.",
         "やり直せる操作がありません。" => "Nothing to redo.",

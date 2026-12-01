@@ -15,9 +15,16 @@
 html {
   overscroll-behavior-x: none;
 }
+.fg-grid,
+.fg-grid *,
+.fg-grid *::before,
+.fg-grid *::after {
+  box-sizing: border-box;
+}
 .fg-grid {
   position: relative;
   flex: 1;
+  height: 100%;
   min-height: 0;
   --fg-pane-width: auto;
   --fg-row-height: 32px;
@@ -47,11 +54,13 @@ html {
 }
 .fg-pane-left {
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: none;
   background: #fff;
 }
 .fg-pane-chart {
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: none;
 }
 .fg-filters,
@@ -983,6 +992,15 @@ html {
   color: transparent;
   background: transparent;
   pointer-events: none;
+}
+.fg-grid > .fg-editor.is-typist {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  opacity: 0;
 }
 .fg-cell-name .fg-editor.is-typist {
   padding: 0;

@@ -2781,22 +2781,28 @@ ${lines.join("\n")}` : "";
       const row = pane.querySelector(".fg-row.fg-data");
       const index = Number(row?.dataset["index"]);
       if (!row || !Number.isFinite(index)) return false;
-      this.rowPixels = row.offsetHeight || this.rowPixels;
+      const height = row.getBoundingClientRect().height || row.offsetHeight;
+      this.rowPixels = height || this.rowPixels;
       this.rowsTop = row.offsetTop - index * this.rowPixels;
       return true;
     }
-    /** Which rows are worth having in the document right now. */
-    rowWindow() {
-      const total = this.tasks.length;
+    /** The rows currently intersecting the scrollport, before overscan. */
+    visibleRows() {
       const pane = this.root.querySelector(".fg-pane-left");
       if (pane) this.measureRows(pane);
       const top = pane?.scrollTop ?? this.scrollTop;
       const height = pane?.clientHeight || 800;
-      const from = Math.floor((top - this.rowsTop) / this.rowPixels);
-      const to = Math.ceil((top + height - this.rowsTop) / this.rowPixels);
-      const last = Math.min(total - 1, to + _Grid.OVERSCAN);
       return {
-        first: Math.min(Math.max(0, from - _Grid.OVERSCAN), Math.max(0, last)),
+        from: Math.floor((top - this.rowsTop) / this.rowPixels),
+        to: Math.ceil((top + height - this.rowsTop) / this.rowPixels)
+      };
+    }
+    /** Which rows are worth having in the document right now. */
+    rowWindow(bounds = this.visibleRows()) {
+      const total = this.tasks.length;
+      const last = Math.min(total - 1, bounds.to + _Grid.OVERSCAN);
+      return {
+        first: Math.min(Math.max(0, bounds.from - _Grid.OVERSCAN), Math.max(0, last)),
         last
       };
     }
@@ -2839,24 +2845,123 @@ ${lines.join("\n")}` : "";
       const heading = this.root.querySelector(".fg-heading");
       if (!table || !bars || !heading) return;
       if (this.composing) return;
-      const view = this.rowWindow();
+      const bounds = this.visibleRows();
+      const total = this.tasks.length;
+      if (!force && total > 0 && this.last >= this.first) {
+        const topCovered = this.first === 0 || bounds.from >= this.first + _Grid.GUARD;
+        const bottomCovered = this.last >= total - 1 || bounds.to <= this.last - _Grid.GUARD;
+        if (topCovered && bottomCovered) return;
+      }
+      const view = this.rowWindow(bounds);
       if (!force && view.first === this.first && view.last === this.last) return;
       const editor = this.root.querySelector(".fg-editor:not(.is-typist)");
-      const caret = editor ? { from: editor.selectionStart ?? 0, to: editor.selectionEnd ?? 0 } : null;
       if (editor && (this.row < view.first || this.row > view.last)) {
         void this.commitEdit(editor.value, "stay");
         return;
       }
+      const origin = parseDate(this.data.range_start);
+      const tracks = heading.style.gridTemplateColumns;
+      const offsets = this.frozenOffsets();
+      const dataRows = [...table.querySelectorAll(":scope > .fg-row.fg-data")];
+      const barRows = [...bars.querySelectorAll(":scope > .fg-bar-row")];
+      const oldFirst = this.first;
+      const oldLast = this.last;
+      const canSlide = !force && total > 0 && oldLast >= oldFirst && view.first <= oldLast && view.last >= oldFirst && dataRows.length === oldLast - oldFirst + 1 && barRows.length === dataRows.length;
+      if (canSlide) {
+        const grid2 = this.root.querySelector(".fg-grid");
+        const hadFocus2 = grid2 ? grid2.contains(document.activeElement) : false;
+        if (this.row >= oldFirst && this.row <= oldLast && (this.row < view.first || this.row > view.last)) {
+          const typist2 = this.root.querySelector(".fg-editor.is-typist");
+          if (typist2 && grid2) {
+            grid2.append(typist2);
+            if (hadFocus2) typist2.focus({ preventScroll: true });
+          }
+        }
+        const keepFirst = Math.max(oldFirst, view.first);
+        const keepLast = Math.min(oldLast, view.last);
+        const firstKeptRow = dataRows[keepFirst - oldFirst];
+        const lastKeptRow = dataRows[keepLast - oldFirst];
+        const firstKeptBar = barRows[keepFirst - oldFirst];
+        const lastKeptBar = barRows[keepLast - oldFirst];
+        this.first = view.first;
+        this.last = view.last;
+        for (let i = oldFirst; i < view.first; i++) {
+          dataRows[i - oldFirst]?.remove();
+          barRows[i - oldFirst]?.remove();
+        }
+        for (let i = view.last + 1; i <= oldLast; i++) {
+          dataRows[i - oldFirst]?.remove();
+          barRows[i - oldFirst]?.remove();
+        }
+        if (view.first < oldFirst) {
+          const topRows = document.createDocumentFragment();
+          const topBars = document.createDocumentFragment();
+          for (let i = view.first; i < oldFirst; i++) {
+            const task = this.tasks[i];
+            if (!task) continue;
+            const row = this.renderRow(task, i);
+            row.style.gridTemplateColumns = tracks;
+            this.pinRowWith(row, offsets);
+            topRows.append(row);
+            topBars.append(this.renderBar(task, origin, i));
+          }
+          firstKeptRow.before(topRows);
+          firstKeptBar.before(topBars);
+        }
+        if (view.last > oldLast) {
+          const bottomRows = document.createDocumentFragment();
+          const bottomBars = document.createDocumentFragment();
+          for (let i = oldLast + 1; i <= view.last; i++) {
+            const task = this.tasks[i];
+            if (!task) continue;
+            const row = this.renderRow(task, i);
+            row.style.gridTemplateColumns = tracks;
+            this.pinRowWith(row, offsets);
+            bottomRows.append(row);
+            bottomBars.append(this.renderBar(task, origin, i));
+          }
+          lastKeptRow.after(bottomRows);
+          lastKeptBar.after(bottomBars);
+        }
+        for (const spacer of table.querySelectorAll(":scope > .fg-spacer")) spacer.remove();
+        for (const spacer of bars.querySelectorAll(":scope > .fg-spacer")) spacer.remove();
+        const above2 = this.spacer(view.first);
+        if (above2) {
+          table.querySelector(":scope > .fg-row.fg-data")?.before(above2);
+          bars.querySelector(":scope > .fg-bar-row")?.before(above2.cloneNode());
+        }
+        const below2 = this.spacer(total - 1 - view.last);
+        if (below2) {
+          const currentRows = table.querySelectorAll(":scope > .fg-row.fg-data");
+          const currentBars = bars.querySelectorAll(":scope > .fg-bar-row");
+          currentRows[currentRows.length - 1]?.after(below2);
+          currentBars[currentBars.length - 1]?.after(below2.cloneNode());
+        }
+        if ((this.row < oldFirst || this.row > oldLast) && this.row >= view.first && this.row <= view.last) {
+          this.markSelection();
+          const parked2 = this.root.querySelector(".fg-grid > .fg-editor.is-typist");
+          if (parked2 && this.root.querySelectorAll(".fg-editor.is-typist").length > 1) {
+            parked2.remove();
+          }
+        }
+        return;
+      }
+      const caret = editor ? { from: editor.selectionStart ?? 0, to: editor.selectionEnd ?? 0 } : null;
       if (editor) {
         this.moving = true;
         this.root.querySelector(".fg-grid")?.append(editor);
       }
       this.first = view.first;
       this.last = view.last;
+      const grid = this.root.querySelector(".fg-grid");
+      const hadFocus = grid ? grid.contains(document.activeElement) : false;
       const typist = this.root.querySelector(".fg-editor.is-typist");
-      if (typist) this.root.querySelector(".fg-grid")?.append(typist);
-      const origin = parseDate(this.data.range_start);
-      const tracks = heading.style.gridTemplateColumns;
+      if (typist && grid) {
+        grid.append(typist);
+        if (hadFocus && (this.row < view.first || this.row > view.last)) {
+          typist.focus({ preventScroll: true });
+        }
+      }
       const rows = [];
       const drawnBars = [];
       const above = this.spacer(view.first);
@@ -2869,10 +2974,11 @@ ${lines.join("\n")}` : "";
         if (!task) continue;
         const row = this.renderRow(task, index);
         row.style.gridTemplateColumns = tracks;
+        this.pinRowWith(row, offsets);
         rows.push(row);
         drawnBars.push(this.renderBar(task, origin, index));
       }
-      const below = this.spacer(this.tasks.length - 1 - view.last);
+      const below = this.spacer(total - 1 - view.last);
       if (below) {
         rows.push(below);
         drawnBars.push(below.cloneNode());
@@ -2888,7 +2994,7 @@ ${lines.join("\n")}` : "";
         ...drawnBars,
         ...today ? [today] : []
       );
-      this.pinColumns();
+      if (force) this.pinColumns();
       if (this.row >= view.first && this.row <= view.last) this.markSelection();
       if (editor) {
         const cell = this.root.querySelectorAll(".fg-pane-left .fg-row.fg-data")[this.row - view.first]?.children[this.column];
@@ -2922,6 +3028,7 @@ ${lines.join("\n")}` : "";
         }
       }
       this.renderWindow();
+      if (index < this.first || index > this.last) this.renderWindow(true);
     }
     repaintRow(index) {
       const grid = this.root.querySelector(".fg-grid");
@@ -2982,17 +3089,28 @@ ${lines.join("\n")}` : "";
       window.addEventListener("pointerup", end);
       window.addEventListener("pointercancel", end);
     }
-    /** Parks one row's frozen cells where the columns before them end. */
-    pinRow(row) {
+    /** Measured left offsets for each frozen column, read while layout is clean. */
+    frozenOffsets() {
       const left = this.root.querySelector(".fg-pane-left");
-      if (!left) return;
+      if (!left) return [];
       const heads = [...left.querySelectorAll(".fg-heading .fg-cell")];
+      const offsets = [];
       let offset = 0;
       for (let i = 0; i < this.data.frozen_columns && i < heads.length; i++) {
-        const cell = row.children[i];
-        if (cell instanceof HTMLElement) cell.style.left = `${offset}px`;
+        offsets.push(offset);
         offset += heads[i].getBoundingClientRect().width;
       }
+      return offsets;
+    }
+    pinRowWith(row, offsets) {
+      for (let i = 0; i < offsets.length; i++) {
+        const cell = row.children[i];
+        if (cell instanceof HTMLElement) cell.style.left = `${offsets[i]}px`;
+      }
+    }
+    /** Parks one row's frozen cells where the columns before them end. */
+    pinRow(row) {
+      this.pinRowWith(row, this.frozenOffsets());
     }
     /**
      * Everything the grid draws apart from the rows' own values.
@@ -4285,23 +4403,52 @@ ${lines.join("\n")}` : "";
      * bar would otherwise drift apart as soon as anyone scrolled.
      */
     syncPanes(left, chart) {
-      let mirroring = false;
-      const follow = (from, to) => () => {
-        if (mirroring) return;
-        mirroring = true;
-        to.scrollTop = from.scrollTop;
-        requestAnimationFrame(() => {
-          mirroring = false;
-        });
-      };
-      left.addEventListener("scroll", follow(left, chart));
-      chart.addEventListener("scroll", follow(chart, left));
-      const track = (pane) => () => {
-        this.scrollTop = pane.scrollTop;
-        this.renderWindow();
-      };
-      left.addEventListener("scroll", track(left));
-      chart.addEventListener("scroll", track(chart));
+      let lastLeft = left.scrollTop;
+      let lastChart = chart.scrollTop;
+      let sentToLeft = null;
+      let sentToChart = null;
+      left.addEventListener(
+        "scroll",
+        () => {
+          const top = left.scrollTop;
+          if (top === lastLeft) return;
+          lastLeft = top;
+          if (sentToLeft !== null && Math.abs(top - sentToLeft) < 1) {
+            sentToLeft = null;
+            return;
+          }
+          sentToLeft = null;
+          if (chart.scrollTop !== top) {
+            sentToChart = top;
+            lastChart = top;
+            chart.scrollTop = top;
+          }
+          this.scrollTop = top;
+          this.renderWindow();
+        },
+        { passive: true }
+      );
+      chart.addEventListener(
+        "scroll",
+        () => {
+          const top = chart.scrollTop;
+          if (top === lastChart) return;
+          lastChart = top;
+          if (sentToChart !== null && Math.abs(top - sentToChart) < 1) {
+            sentToChart = null;
+            return;
+          }
+          sentToChart = null;
+          if (left.scrollTop !== top) {
+            sentToLeft = top;
+            lastLeft = top;
+            left.scrollTop = top;
+          }
+          this.scrollTop = top;
+          this.renderWindow();
+        },
+        { passive: true }
+      );
     }
     /**
      * The handle between the table and the chart.
@@ -4546,7 +4693,9 @@ ${lines.join("\n")}` : "";
     }
   };
   /** Rows kept beyond each edge, so a small scroll redraws nothing. */
-  _Grid.OVERSCAN = 8;
+  _Grid.OVERSCAN = 20;
+  /** Minimum margin of drawn rows kept ahead of the viewport before sliding. */
+  _Grid.GUARD = 6;
   var Grid = _Grid;
   async function start() {
     const root = document.getElementById("fugantt-grid");

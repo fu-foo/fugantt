@@ -19,9 +19,17 @@ html {
 
 /* The grid owns the vertical scroll so its headings can stay put; the page
    around it does not move. */
+.fg-grid,
+.fg-grid *,
+.fg-grid *::before,
+.fg-grid *::after {
+  box-sizing: border-box;
+}
+
 .fg-grid {
   position: relative;
   flex: 1;
+  height: 100%;
   min-height: 0;
   --fg-pane-width: auto;
   --fg-row-height: 32px;
@@ -68,12 +76,14 @@ html {
    one shared container cannot also give the chart its own horizontal scroll. */
 .fg-pane-left {
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: none;
   background: #fff;
 }
 
 .fg-pane-chart {
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: none;
 }
 
@@ -1354,6 +1364,18 @@ html {
      belong to the cell and the pane underneath — an invisible field that
      answers the mouse is a field that swallows the scroll. */
   pointer-events: none;
+}
+
+/* Parked on the island while its row is out of the window: keep focus without
+   stretching a blinking caret across the whole grid. */
+.fg-grid > .fg-editor.is-typist {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  opacity: 0;
 }
 
 .fg-cell-name .fg-editor.is-typist {

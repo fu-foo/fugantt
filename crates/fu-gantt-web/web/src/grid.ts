@@ -1081,7 +1081,9 @@ class Grid {
   private first = 0;
   private last = -1;
   /** Rows kept beyond each edge, so a small scroll redraws nothing. */
-  private static readonly OVERSCAN = 8;
+  private static readonly OVERSCAN = 20;
+  /** Minimum margin of drawn rows kept ahead of the viewport before sliding. */
+  private static readonly GUARD = 6;
   /** Measured from the page: a row's height, and where the rows begin. */
   private rowPixels = 32;
   private rowsTop = 0;
@@ -4134,15 +4136,15 @@ class Grid {
     const index = Number(row?.dataset["index"]);
     if (!row || !Number.isFinite(index)) return false;
 
-    this.rowPixels = row.offsetHeight || this.rowPixels;
+    const height = row.getBoundingClientRect().height || row.offsetHeight;
+    this.rowPixels = height || this.rowPixels;
     this.rowsTop = row.offsetTop - index * this.rowPixels;
 
     return true;
   }
 
-  /** Which rows are worth having in the document right now. */
-  private rowWindow(): { first: number; last: number } {
-    const total = this.tasks.length;
+  /** The rows currently intersecting the scrollport, before overscan. */
+  private visibleRows(): { from: number; to: number } {
     const pane = this.root.querySelector<HTMLElement>(".fg-pane-left");
 
     // Off the page every time, rather than once at the end of a render: a row
@@ -4155,16 +4157,23 @@ class Grid {
 
     // The filter row and the headings sit inside the same scrollport, so the
     // first row starts below them rather than at zero.
-    const from = Math.floor((top - this.rowsTop) / this.rowPixels);
-    const to = Math.ceil((top + height - this.rowsTop) / this.rowPixels);
+    return {
+      from: Math.floor((top - this.rowsTop) / this.rowPixels),
+      to: Math.ceil((top + height - this.rowsTop) / this.rowPixels),
+    };
+  }
+
+  /** Which rows are worth having in the document right now. */
+  private rowWindow(bounds = this.visibleRows()): { first: number; last: number } {
+    const total = this.tasks.length;
 
     // Whatever the arithmetic says, a plan with rows in it draws some of them.
     // A window that starts past the last row draws nothing at all, and a table
     // showing nothing is indistinguishable from a broken one.
-    const last = Math.min(total - 1, to + Grid.OVERSCAN);
+    const last = Math.min(total - 1, bounds.to + Grid.OVERSCAN);
 
     return {
-      first: Math.min(Math.max(0, from - Grid.OVERSCAN), Math.max(0, last)),
+      first: Math.min(Math.max(0, bounds.from - Grid.OVERSCAN), Math.max(0, last)),
       last,
     };
   }
@@ -4221,7 +4230,18 @@ class Grid {
     // in, and replacing the rows underneath throws the conversion away.
     if (this.composing) return;
 
-    const view = this.rowWindow();
+    const bounds = this.visibleRows();
+    const total = this.tasks.length;
+
+    // Hysteresis: keep the current DOM window until the viewport approaches
+    // either edge, so ordinary scrolling does zero DOM work on most frames.
+    if (!force && total > 0 && this.last >= this.first) {
+      const topCovered = this.first === 0 || bounds.from >= this.first + Grid.GUARD;
+      const bottomCovered = this.last >= total - 1 || bounds.to <= this.last - Grid.GUARD;
+      if (topCovered && bottomCovered) return;
+    }
+
+    const view = this.rowWindow(bounds);
     if (!force && view.first === this.first && view.last === this.last) return;
 
     // An open editor holds what somebody is typing. Scrolling used to leave
@@ -4231,12 +4251,133 @@ class Grid {
     // the rebuilt cell if its row is still drawn, and otherwise its value is
     // kept, the same as clicking on another cell keeps it.
     const editor = this.root.querySelector<HTMLInputElement>(".fg-editor:not(.is-typist)");
-    const caret = editor ? { from: editor.selectionStart ?? 0, to: editor.selectionEnd ?? 0 } : null;
 
     if (editor && (this.row < view.first || this.row > view.last)) {
       void this.commitEdit(editor.value, "stay");
       return;
     }
+
+    const origin = parseDate(this.data.range_start);
+    const tracks = heading.style.gridTemplateColumns;
+    // Read column widths once before touching the DOM, avoiding forced reflow
+    // after inserting rows.
+    const offsets = this.frozenOffsets();
+
+    const dataRows = [...table.querySelectorAll<HTMLElement>(":scope > .fg-row.fg-data")];
+    const barRows = [...bars.querySelectorAll<HTMLElement>(":scope > .fg-bar-row")];
+    const oldFirst = this.first;
+    const oldLast = this.last;
+    const canSlide =
+      !force &&
+      total > 0 &&
+      oldLast >= oldFirst &&
+      view.first <= oldLast &&
+      view.last >= oldFirst &&
+      dataRows.length === oldLast - oldFirst + 1 &&
+      barRows.length === dataRows.length;
+
+    if (canSlide) {
+      const grid = this.root.querySelector<HTMLElement>(".fg-grid");
+      const hadFocus = grid ? grid.contains(document.activeElement) : false;
+
+      // Park the hidden IME catcher if its row is leaving the window; if its
+      // row stays in the kept slice, leave it untouched inside its cell.
+      if (
+        this.row >= oldFirst &&
+        this.row <= oldLast &&
+        (this.row < view.first || this.row > view.last)
+      ) {
+        const typist = this.root.querySelector<HTMLElement>(".fg-editor.is-typist");
+        if (typist && grid) {
+          grid.append(typist);
+          if (hadFocus) typist.focus({ preventScroll: true });
+        }
+      }
+
+      const keepFirst = Math.max(oldFirst, view.first);
+      const keepLast = Math.min(oldLast, view.last);
+      const firstKeptRow = dataRows[keepFirst - oldFirst]!;
+      const lastKeptRow = dataRows[keepLast - oldFirst]!;
+      const firstKeptBar = barRows[keepFirst - oldFirst]!;
+      const lastKeptBar = barRows[keepLast - oldFirst]!;
+
+      this.first = view.first;
+      this.last = view.last;
+
+      for (let i = oldFirst; i < view.first; i++) {
+        dataRows[i - oldFirst]?.remove();
+        barRows[i - oldFirst]?.remove();
+      }
+      for (let i = view.last + 1; i <= oldLast; i++) {
+        dataRows[i - oldFirst]?.remove();
+        barRows[i - oldFirst]?.remove();
+      }
+
+      if (view.first < oldFirst) {
+        const topRows = document.createDocumentFragment();
+        const topBars = document.createDocumentFragment();
+        for (let i = view.first; i < oldFirst; i++) {
+          const task = this.tasks[i];
+          if (!task) continue;
+          const row = this.renderRow(task, i);
+          row.style.gridTemplateColumns = tracks;
+          this.pinRowWith(row, offsets);
+          topRows.append(row);
+          topBars.append(this.renderBar(task, origin, i));
+        }
+        firstKeptRow.before(topRows);
+        firstKeptBar.before(topBars);
+      }
+
+      if (view.last > oldLast) {
+        const bottomRows = document.createDocumentFragment();
+        const bottomBars = document.createDocumentFragment();
+        for (let i = oldLast + 1; i <= view.last; i++) {
+          const task = this.tasks[i];
+          if (!task) continue;
+          const row = this.renderRow(task, i);
+          row.style.gridTemplateColumns = tracks;
+          this.pinRowWith(row, offsets);
+          bottomRows.append(row);
+          bottomBars.append(this.renderBar(task, origin, i));
+        }
+        lastKeptRow.after(bottomRows);
+        lastKeptBar.after(bottomBars);
+      }
+
+      for (const spacer of table.querySelectorAll(":scope > .fg-spacer")) spacer.remove();
+      for (const spacer of bars.querySelectorAll(":scope > .fg-spacer")) spacer.remove();
+
+      const above = this.spacer(view.first);
+      if (above) {
+        table.querySelector(":scope > .fg-row.fg-data")?.before(above);
+        bars.querySelector(":scope > .fg-bar-row")?.before(above.cloneNode() as HTMLElement);
+      }
+      const below = this.spacer(total - 1 - view.last);
+      if (below) {
+        const currentRows = table.querySelectorAll(":scope > .fg-row.fg-data");
+        const currentBars = bars.querySelectorAll(":scope > .fg-bar-row");
+        currentRows[currentRows.length - 1]?.after(below);
+        currentBars[currentBars.length - 1]?.after(below.cloneNode() as HTMLElement);
+      }
+
+      // If the selected row scrolled back into the window, hand the cursor back
+      // to its freshly built cell.
+      if (
+        (this.row < oldFirst || this.row > oldLast) &&
+        this.row >= view.first &&
+        this.row <= view.last
+      ) {
+        this.markSelection();
+        const parked = this.root.querySelector(".fg-grid > .fg-editor.is-typist");
+        if (parked && this.root.querySelectorAll(".fg-editor.is-typist").length > 1) {
+          parked.remove();
+        }
+      }
+      return;
+    }
+
+    const caret = editor ? { from: editor.selectionStart ?? 0, to: editor.selectionEnd ?? 0 } : null;
 
     if (editor) {
       // Moving an element blurs it, and this one commits on blur. It is going
@@ -4252,16 +4393,20 @@ class Grid {
     // which is about to be replaced with its row. Parked on the grid until
     // there is a cell to put it back in: when it goes out of the document with
     // its row, focus goes with it and the arrow keys stop arriving.
+    const grid = this.root.querySelector<HTMLElement>(".fg-grid");
+    const hadFocus = grid ? grid.contains(document.activeElement) : false;
     const typist = this.root.querySelector<HTMLElement>(".fg-editor.is-typist");
-    if (typist) this.root.querySelector(".fg-grid")?.append(typist);
+    if (typist && grid) {
+      grid.append(typist);
+      if (hadFocus && (this.row < view.first || this.row > view.last)) {
+        typist.focus({ preventScroll: true });
+      }
+    }
 
     // Built first and swapped in one go. Emptying the table before refilling it
     // leaves the content shorter than the scroll position for an instant, and
     // the browser answers that by scrolling back to the top — which is how a
     // keyboard walk down a long plan used to end at row 22.
-    const origin = parseDate(this.data.range_start);
-    const tracks = heading.style.gridTemplateColumns;
-
     const rows: HTMLElement[] = [];
     const drawnBars: HTMLElement[] = [];
 
@@ -4277,11 +4422,12 @@ class Grid {
 
       const row = this.renderRow(task, index);
       row.style.gridTemplateColumns = tracks;
+      this.pinRowWith(row, offsets);
       rows.push(row);
       drawnBars.push(this.renderBar(task, origin, index));
     }
 
-    const below = this.spacer(this.tasks.length - 1 - view.last);
+    const below = this.spacer(total - 1 - view.last);
     if (below) {
       rows.push(below);
       drawnBars.push(below.cloneNode() as HTMLElement);
@@ -4302,7 +4448,7 @@ class Grid {
       ...(today ? [today] : []),
     );
 
-    this.pinColumns();
+    if (force) this.pinColumns();
     // The rows that carried the cursor have just been replaced.
     if (this.row >= view.first && this.row <= view.last) this.markSelection();
 
@@ -4322,11 +4468,6 @@ class Grid {
       this.moving = false;
     }
 
-    // Parking was only somewhere to stand while the row was replaced, and the
-    // rebuilt selected cell comes with a field of its own. Left behind, the
-    // parked one covers the island — it is `inset: 0` and the grid is the
-    // nearest positioned ancestor — so the wheel lands on an invisible input
-    // instead of the pane, and a plan too long to fit stops scrolling.
     const parked = this.root.querySelector(".fg-grid > .fg-editor.is-typist");
     if (parked && this.root.querySelectorAll(".fg-editor.is-typist").length > 1) {
       parked.remove();
@@ -4353,6 +4494,7 @@ class Grid {
     }
 
     this.renderWindow();
+    if (index < this.first || index > this.last) this.renderWindow(true);
   }
 
   private repaintRow(index: number): boolean {
@@ -4435,19 +4577,33 @@ class Grid {
     window.addEventListener("pointercancel", end);
   }
 
-  /** Parks one row's frozen cells where the columns before them end. */
-  private pinRow(row: HTMLElement): void {
+  /** Measured left offsets for each frozen column, read while layout is clean. */
+  private frozenOffsets(): number[] {
     const left = this.root.querySelector<HTMLElement>(".fg-pane-left");
-    if (!left) return;
+    if (!left) return [];
 
     const heads = [...left.querySelectorAll<HTMLElement>(".fg-heading .fg-cell")];
+    const offsets: number[] = [];
     let offset = 0;
 
     for (let i = 0; i < this.data.frozen_columns && i < heads.length; i++) {
-      const cell = row.children[i];
-      if (cell instanceof HTMLElement) cell.style.left = `${offset}px`;
+      offsets.push(offset);
       offset += heads[i]!.getBoundingClientRect().width;
     }
+
+    return offsets;
+  }
+
+  private pinRowWith(row: HTMLElement, offsets: number[]): void {
+    for (let i = 0; i < offsets.length; i++) {
+      const cell = row.children[i];
+      if (cell instanceof HTMLElement) cell.style.left = `${offsets[i]}px`;
+    }
+  }
+
+  /** Parks one row's frozen cells where the columns before them end. */
+  private pinRow(row: HTMLElement): void {
+    this.pinRowWith(row, this.frozenOffsets());
   }
 
   /**
@@ -6353,31 +6509,61 @@ class Grid {
    * bar would otherwise drift apart as soon as anyone scrolled.
    */
   private syncPanes(left: HTMLElement, chart: HTMLElement): void {
-    let mirroring = false;
+    let lastLeft = left.scrollTop;
+    let lastChart = chart.scrollTop;
+    let sentToLeft: number | null = null;
+    let sentToChart: number | null = null;
 
-    const follow = (from: HTMLElement, to: HTMLElement) => () => {
-      if (mirroring) return;
+    left.addEventListener(
+      "scroll",
+      () => {
+        const top = left.scrollTop;
+        // Ignore horizontal-only scrolls so panning dates or columns never
+        // triggers vertical sync or row measurement.
+        if (top === lastLeft) return;
+        lastLeft = top;
 
-      mirroring = true;
-      to.scrollTop = from.scrollTop;
-      // Cleared next frame: assigning scrollTop fires the other listener.
-      requestAnimationFrame(() => {
-        mirroring = false;
-      });
-    };
+        // Echo of our own write from the chart pane: nothing to pass back.
+        if (sentToLeft !== null && Math.abs(top - sentToLeft) < 1) {
+          sentToLeft = null;
+          return;
+        }
+        sentToLeft = null;
 
-    left.addEventListener("scroll", follow(left, chart));
-    chart.addEventListener("scroll", follow(chart, left));
+        if (chart.scrollTop !== top) {
+          sentToChart = top;
+          lastChart = top;
+          chart.scrollTop = top;
+        }
+        this.scrollTop = top;
+        this.renderWindow();
+      },
+      { passive: true },
+    );
 
-    // The rows that are drawn follow the scroll. Both panes fire it, and only
-    // a scroll that moves the window costs anything.
-    const track = (pane: HTMLElement) => () => {
-      this.scrollTop = pane.scrollTop;
-      this.renderWindow();
-    };
+    chart.addEventListener(
+      "scroll",
+      () => {
+        const top = chart.scrollTop;
+        if (top === lastChart) return;
+        lastChart = top;
 
-    left.addEventListener("scroll", track(left));
-    chart.addEventListener("scroll", track(chart));
+        if (sentToChart !== null && Math.abs(top - sentToChart) < 1) {
+          sentToChart = null;
+          return;
+        }
+        sentToChart = null;
+
+        if (left.scrollTop !== top) {
+          sentToLeft = top;
+          lastLeft = top;
+          left.scrollTop = top;
+        }
+        this.scrollTop = top;
+        this.renderWindow();
+      },
+      { passive: true },
+    );
   }
 
   /**

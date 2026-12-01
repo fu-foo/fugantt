@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "fu-gantt-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "serde",
@@ -641,11 +641,11 @@ dependencies = [
 
 [[package]]
 name = "fu-gantt-web"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "fugantt"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "argon2",
  "fu-calendar",

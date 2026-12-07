@@ -1,6 +1,6 @@
 [package]
 name = "fu-gantt-core"
-version = "0.1.1"
+version = "0.1.2"
 description = "The arithmetic of a Gantt chart: plan against actual, counted in working days."
 edition.workspace = true
 license.workspace = true

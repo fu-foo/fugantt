@@ -1,0 +1,35 @@
+# Dependabot for a project in maintenance.
+#
+# Fixes for known vulnerabilities come as soon as they are published (that is
+# the repository's "security updates" setting, not this file). Everything else
+# waits for the start of the month and arrives as one pull request per kind,
+# so keeping up is a few reviews a month rather than a stream.
+#
+# The npm side is the grid's build tools. A bump that changes what esbuild
+# writes fails CI's dist check on purpose: rebuild, commit dist, and push to
+# the same branch.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      cargo:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /crates/fu-gantt-web/web
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         run: rustup update stable && rustup component add clippy rustfmt
@@ -35,7 +35,7 @@ jobs:
       - run: cargo test -p fu-gantt-core --no-default-features
       # The one part of the grid that can be checked without a browser, and
       # that the committed bundle is what the source builds.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci

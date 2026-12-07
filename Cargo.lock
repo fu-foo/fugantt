@@ -660,7 +660,7 @@ version = "0.2.3"
 
 [[package]]
 name = "fugantt"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "argon2",
  "fu-calendar",

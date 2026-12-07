@@ -8,8 +8,8 @@ fugantt のグリッドは、fugantt 以外のアプリにも組み込める。�
 ## 使うクレート
 
 ```toml
-fu-gantt-core = { git = "https://github.com/fu-foo/fugantt", tag = "v1.4.3" }
-fu-gantt-web  = { git = "https://github.com/fu-foo/fugantt", tag = "v1.4.3" }
+fu-gantt-core = { git = "https://github.com/fu-foo/fugantt", tag = "v1.4.4" }
+fu-gantt-web  = { git = "https://github.com/fu-foo/fugantt", tag = "v1.4.4" }
 ```
 
 | クレート | 中身 | 依存 |

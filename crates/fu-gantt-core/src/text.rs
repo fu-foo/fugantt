@@ -266,11 +266,129 @@ pub fn flexible_date(value: &str, today: Date) -> Option<Date> {
     text.parse().ok()
 }
 
+/// A date that names its own year, or nothing.
+///
+/// For reading what is already in a column, not what is being typed: `5` in a
+/// free-text column was a quantity or a note, and only a person typing it into
+/// a date cell today means "the fifth of this month". So only the whole forms —
+/// eight digits, or year, month and day — are a date here.
+pub fn whole_date(value: &str) -> Option<Date> {
+    let folded = normalize_width(value)
+        .trim()
+        .replace(['/', '.', '年', '月'], "-")
+        .replace('日', "");
+    let folded = folded.trim_end_matches('-');
+
+    let whole = if folded.chars().all(|c| c.is_ascii_digit()) {
+        folded.len() == 8
+    } else {
+        folded.split('-').filter(|part| !part.is_empty()).count() == 3
+            && folded.split('-').next().is_some_and(|year| year.len() == 4)
+    };
+
+    // The year is in the text, so whichever "today" is handed in is never used.
+    whole.then(|| flexible_date(folded, Date::constant(2000, 1, 1)))?
+}
+
+/// A number, written plainly, or nothing.
+///
+/// Full-width digits and thousands separators are how numbers arrive from a
+/// spreadsheet; `１，２００` is 1200. Units and words (`3人`, `約5`) are not
+/// numbers — guessing which part is the number is how a column goes wrong.
+pub fn plain_number(value: &str) -> Option<String> {
+    let folded: String = normalize_width(value)
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, ',' | '，'))
+        .collect();
+
+    let digits = folded.strip_prefix('-').unwrap_or(&folded);
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+
+    let shaped = !whole.is_empty()
+        && whole.chars().all(|c| c.is_ascii_digit())
+        && fraction.chars().all(|c| c.is_ascii_digit())
+        && (fraction.is_empty() == !digits.contains('.'));
+    if !shaped {
+        return None;
+    }
+
+    // Written back the way it would have been typed: no leading zeros, no
+    // trailing ones after the point, and no "-0".
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let fraction = fraction.trim_end_matches('0');
+    let negative = folded.starts_with('-') && (whole != "0" || !fraction.is_empty());
+
+    Some(format!(
+        "{}{whole}{}{fraction}",
+        if negative { "-" } else { "" },
+        if fraction.is_empty() { "" } else { "." },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date as day;
 
     use super::*;
+
+    #[test]
+    fn a_column_value_is_a_date_only_when_it_names_its_year() {
+        for typed in [
+            "2026-08-05",
+            "20260805",
+            "2026/8/5",
+            "2026年8月5日",
+            "２０２６／８／５",
+        ] {
+            assert_eq!(whole_date(typed), Some(day(2026, 8, 5)), "{typed}");
+        }
+
+        for typed in [
+            "",
+            "8/5",
+            "0805",
+            "5",
+            "未定",
+            "2026-02-30",
+            "26/8/5",
+            "1234567",
+        ] {
+            assert_eq!(whole_date(typed), None, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_column_value_is_a_number_only_when_it_is_nothing_else() {
+        for (typed, read) in [
+            ("8", "8"),
+            ("１，２００", "1200"),
+            ("1,200", "1200"),
+            ("-3.50", "-3.5"),
+            ("007", "7"),
+            ("2.0", "2"),
+            ("-0", "0"),
+            ("0.25", "0.25"),
+        ] {
+            assert_eq!(plain_number(typed).as_deref(), Some(read), "{typed}");
+        }
+
+        for typed in [
+            "",
+            "3人",
+            "約5",
+            "1e5",
+            "inf",
+            ".5",
+            "5.",
+            "1.2.3",
+            "--1",
+            "2026-08-05",
+        ] {
+            assert_eq!(plain_number(typed), None, "{typed}");
+        }
+    }
 
     #[test]
     fn a_date_is_read_however_it_was_typed() {

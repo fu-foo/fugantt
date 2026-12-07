@@ -335,6 +335,26 @@ html {
   border-color: #0f172a;
 }
 
+/* The way into the system's picker: a word rather than a colour, since it
+   stands for all of them. */
+.fg-swatch.fg-swatch-other {
+  width: auto;
+  padding: 0 6px;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+}
+
+/* Present, so the picker opens where the button is, but not seen. */
+.fg-swatch-picker {
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The one already on this row, so a second press can take it off again. */
 .fg-swatch.is-current {
   box-shadow: 0 0 0 2px #0f172a;

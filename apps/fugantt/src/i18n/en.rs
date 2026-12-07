@@ -370,14 +370,12 @@ pub fn of(ja: &str) -> Option<&'static str> {
         // --- 独自の項目 ------------------------------------------------------
         "名前を保存" => "Save name",
         "種類を保存" => "Save kind",
-        "（入力済み）" => "(has values)",
         "フリー" => "Free text",
         "選択" => "Choice",
         "フリー＋選択" => "Free text with choices",
         "数値" => "Number",
-        "入力済みの項目は種類を変えられません。内容を空にしてからにしてください。" => {
-            "A field with values in it cannot change kind. Empty the column first."
-        }
+        "日付として読めない値があります：{}" => "Some values are not dates: {}",
+        "数値として読めない値があります：{}" => "Some values are not numbers: {}",
 
         // --- 全プロジェクトのトークン ---------------------------------------
         "全プロジェクトの API トークン" => "API tokens for every project",

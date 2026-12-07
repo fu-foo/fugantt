@@ -2286,42 +2286,120 @@ struct FieldKind {
     kind: String,
 }
 
-/// Changes a field's kind, while the column is still empty.
+/// Changes a field's kind, keeping what is in it.
 ///
-/// A column of dates read as numbers keeps its dates and shows nothing anyone
-/// can use, so this is refused the moment a single task has written a value.
+/// Nothing entered is ever dropped. To a date or a number, every value must
+/// read as one — a column of dates read as numbers would keep its dates and
+/// show nothing anyone can use — and the ones that do are written the way a
+/// date or a number is stored. If one does not, nothing changes and the
+/// refusal names it. To a list, the values already there join the list, so no
+/// cell holds a value its own list does not offer.
 #[route(POST "/projects/{project_id}/fields/kind")]
 async fn set_field_kind(cx: &Cx, Form(form): Form<FieldKind>) -> Result<SeeOther> {
     let l = crate::i18n::lang(cx).await;
     let user = require_user(cx).await?;
     let project_id = project::id_from_path(cx)?.to_owned();
+    let field_id = form.field_id.trim();
+    let kind = form.kind.trim();
     authorize_edit(cx, &user.id, &project_id).await?;
-    project::field_in_project(cx, &project_id, form.field_id.trim()).await?;
+    project::field_in_project(cx, &project_id, field_id).await?;
 
-    if !FIELD_KINDS.contains(&form.kind.as_str()) {
+    if !FIELD_KINDS.contains(&kind) {
         return Err(bad_request(l.t("項目の種類が不正です。")).into());
     }
 
-    let (used,) = sqlx::query_as::<_, (i64,)>(
-        "SELECT COUNT(*) FROM task_field_values WHERE field_id = ?1 AND TRIM(value) <> ''",
+    let mut tx = db::pool(cx).begin().await?;
+
+    let values = sqlx::query_as::<_, (String, String)>(
+        "SELECT task_id, value FROM task_field_values
+          WHERE field_id = ?1 AND TRIM(value) <> ''
+          ORDER BY rowid",
     )
-    .bind(form.field_id.trim())
-    .fetch_one(db::pool(cx))
+    .bind(field_id)
+    .fetch_all(&mut *tx)
     .await?;
 
-    if used > 0 {
-        return Err(bad_request(
-            l.t("入力済みの項目は種類を変えられません。内容を空にしてからにしてください。"),
+    let read: Option<fn(&str) -> Option<String>> = match kind {
+        "date" => Some(|value| text::whole_date(value).map(|date| date.to_string())),
+        "number" => Some(text::plain_number),
+        _ => None,
+    };
+
+    if let Some(read) = read {
+        let mut unreadable: Vec<&str> = Vec::new();
+        for (_, value) in &values {
+            if read(value).is_none() && !unreadable.contains(&value.as_str()) {
+                unreadable.push(value);
+            }
+        }
+
+        if !unreadable.is_empty() {
+            let shown = unreadable
+                .iter()
+                .take(3)
+                .copied()
+                .collect::<Vec<_>>()
+                .join("、");
+            let more = if unreadable.len() > 3 { " …" } else { "" };
+            let message = match kind {
+                "date" => l.t("日付として読めない値があります：{}"),
+                _ => l.t("数値として読めない値があります：{}"),
+            };
+            return Err(bad_request(l.about(message, &format!("{shown}{more}"))).into());
+        }
+
+        for (task_id, value) in &values {
+            let stored = read(value).unwrap_or_default();
+            if &stored != value {
+                sqlx::query(
+                    "UPDATE task_field_values SET value = ?3 WHERE task_id = ?1 AND field_id = ?2",
+                )
+                .bind(task_id)
+                .bind(field_id)
+                .bind(&stored)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+    }
+
+    if kind == "select" || kind == "suggest" {
+        let mut key = sqlx::query_as::<_, (String,)>(
+            "SELECT sort_key FROM project_field_options WHERE field_id = ?1 ORDER BY sort_key DESC LIMIT 1",
         )
-        .into());
+        .bind(field_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .map(|(key,)| key);
+
+        // In the order they were first written, after whatever list there is.
+        for (_, value) in &values {
+            let next = crate::sortkey::between(key.as_deref(), None);
+            let added = sqlx::query(
+                "INSERT INTO project_field_options (field_id, value, sort_key)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT (field_id, value) DO NOTHING",
+            )
+            .bind(field_id)
+            .bind(value.trim())
+            .bind(&next)
+            .execute(&mut *tx)
+            .await?;
+
+            if added.rows_affected() > 0 {
+                key = Some(next);
+            }
+        }
     }
 
     sqlx::query("UPDATE project_fields SET kind = ?3 WHERE id = ?1 AND project_id = ?2")
-        .bind(form.field_id.trim())
+        .bind(field_id)
         .bind(&project_id)
-        .bind(form.kind.trim())
-        .execute(db::pool(cx))
+        .bind(kind)
+        .execute(&mut *tx)
         .await?;
+
+    tx.commit().await?;
 
     bump_and_announce(cx, &project_id, user.display()).await?;
 

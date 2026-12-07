@@ -677,10 +677,9 @@ async fn settings(cx: &Cx) -> Result {
                                         <span class="font-medium">(&field.label)</span>
                                     }
 
-                                    if project.can_edit() && !field.in_use {
-                                        // 種類を変えられるのは、まだ何も入っていない
-                                        // うちだけ。日付の入った列を数値にすると、
-                                        // 読めない値がそのまま残る。
+                                    if project.can_edit() {
+                                        // 入力済みでも変えられる。読めない値があれば
+                                        // サーバーが断り、その値を挙げる。
                                         <form
                                             method="POST"
                                             action=(("/projects/", &project.id, "/fields/kind"))
@@ -713,9 +712,6 @@ async fn settings(cx: &Cx) -> Result {
                                     } else {
                                         <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
                                             (kind_label(&field.kind))
-                                            if field.in_use {
-                                                <span class="ml-1 text-slate-400">(l.t("（入力済み）"))</span>
-                                            }
                                         </span>
                                     }
 

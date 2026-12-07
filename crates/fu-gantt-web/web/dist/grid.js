@@ -159,6 +159,7 @@
     "\u4E88\u5B9A\u9032\u6357\u306B\u5C4A\u3044\u3066\u3044\u307E\u305B\u3093": "Not up to the checkpoint it promised",
     "\u4E88\u5B9A\u7D42\u4E86\u3092\u904E\u304E\u3066\u3001\u5B9F\u65BD\u7D42\u4E86\u304C\u5165\u3063\u3066\u3044\u307E\u305B\u3093": "Past its planned end, with no actual end",
     "\u8272\u3092\u6D88\u3059": "Clear the colour",
+    "\u305D\u306E\u4ED6\u2026": "Other\u2026",
     "\u80CC\u666F": "Background",
     "\u6587\u5B57": "Text",
     "\u5B9F\u9032\u6357": "Progress",
@@ -3048,32 +3049,41 @@ ${lines.join("\n")}` : "";
       return true;
     }
     /**
-     * Grabbing either pane and pulling it sideways scrolls it.
+     * Grabbing either pane and pulling it scrolls it, the way paper moves under
+     * a hand: sideways, up and down, or both at once.
      *
      * A mouse on Windows has no sideways wheel, and a scrollbar at the bottom of
-     * a tall plan is a long way from the row being read. Only past a few pixels
-     * does a press become a pull, so a click still selects the cell it lands on.
-     * Bars, the column grips and the row handles stop the press before it gets
-     * here: grabbing a bar still moves the bar.
+     * a tall plan is a long way from the row being read. The pane follows the
+     * hand in both directions rather than locking to the first one, so where it
+     * ends up is always where the hand put it. The two panes share their
+     * vertical position, so pulling one up moves the other with it. Only past a
+     * few pixels does a press become a pull, so a click still selects the cell
+     * it lands on. Bars, the column grips and the row handles stop the press
+     * before it gets here: grabbing a bar still moves the bar.
      */
     beginPan(event) {
       if (event.pointerType !== "mouse" || event.button !== 0) return;
       const target = event.target;
       if (target.closest("input, select, textarea, button, a")) return;
       const pane = target.closest(".fg-pane-left, .fg-pane-chart");
-      if (!pane || pane.scrollWidth <= pane.clientWidth) return;
+      if (!pane) return;
+      if (pane.scrollWidth <= pane.clientWidth && pane.scrollHeight <= pane.clientHeight) return;
       const startX = event.clientX;
+      const startY = event.clientY;
       const startLeft = pane.scrollLeft;
+      const startTop = pane.scrollTop;
       let pulling = false;
       const move = (moved) => {
         const dx = moved.clientX - startX;
+        const dy = moved.clientY - startY;
         if (!pulling) {
-          if (Math.abs(dx) < PAN_SLOP) return;
+          if (Math.hypot(dx, dy) < PAN_SLOP) return;
           pulling = true;
           pane.classList.add("is-panning");
           window.getSelection()?.removeAllRanges();
         }
         pane.scrollLeft = startLeft - dx;
+        pane.scrollTop = startTop - dy;
       };
       const end = () => {
         window.removeEventListener("pointermove", move);
@@ -4597,9 +4607,12 @@ ${lines.join("\n")}` : "";
      * name, which is a colour with the wrong tool: it sorts, it exports, it is
      * part of the name for ever. This is the same intent with none of that.
      *
-     * Swatches rather than a colour picker. A picker offers sixteen million
-     * answers to a question with about eight, and half of them are unreadable
-     * under black text.
+     * Swatches first, because they answer the usual question in one click and
+     * every pairing of them reads. "その他…" opens the system's own picker for
+     * the colour a team already uses for something — a client's brand, the
+     * colour of a department — and it is not narrowed: the person choosing can
+     * see what they chose. A colour from there that is on the row now shows as
+     * one more swatch, so the menu says what the row is.
      */
     renderPalette(task, close) {
       const block = element("div", "fg-palette");
@@ -4623,6 +4636,46 @@ ${lines.join("\n")}` : "";
           });
           line.append(swatch);
         }
+        const chosen = current.toLowerCase();
+        if (chosen && !choices.includes(chosen)) {
+          const swatch = element("button", "fg-swatch is-current");
+          swatch.type = "button";
+          swatch.title = chosen;
+          swatch.style.background = field === "background" ? chosen : "#fff";
+          if (field === "color") {
+            swatch.style.color = chosen;
+            swatch.textContent = "A";
+          }
+          swatch.addEventListener("mousedown", (event) => event.preventDefault());
+          swatch.addEventListener("click", () => {
+            close();
+            void this.paint(task, field, "");
+          });
+          line.append(swatch);
+        }
+        const picker = document.createElement("input");
+        picker.type = "color";
+        picker.className = "fg-swatch-picker";
+        picker.value = chosen || (field === "background" ? "#ffffff" : "#0f172a");
+        picker.tabIndex = -1;
+        picker.addEventListener("change", () => {
+          close();
+          void this.paint(task, field, picker.value.toLowerCase());
+        });
+        const other = element("button", "fg-swatch fg-swatch-other", t("\u305D\u306E\u4ED6\u2026"));
+        other.type = "button";
+        other.addEventListener("mousedown", (event) => event.preventDefault());
+        other.addEventListener("click", () => {
+          if (typeof picker.showPicker === "function") {
+            try {
+              picker.showPicker();
+              return;
+            } catch {
+            }
+          }
+          picker.click();
+        });
+        line.append(other, picker);
         block.append(line);
       };
       row(t("\u80CC\u666F"), "background", BACKGROUNDS, task.background);

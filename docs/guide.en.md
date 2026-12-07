@@ -23,7 +23,7 @@ variances) are stepped over.
 
 - **⌘Enter / Ctrl+Enter** adds a row below, ready to type its name
 - **⌥→ / Alt+→** makes a row a child, **⌥← / Alt+←** brings it back. **⌥↑↓ / Alt+↑↓** reorders it
-- **Right-click** gives the same moves by name, and the row's own **colours** (background and text)
+- **Right-click** gives the same moves by name, and the row's own **colours** (background and text; any other colour under "Other…")
 
 The full list is in the [reference](reference.en.md#keys). `⌘` and `Ctrl` both work on either platform.
 
@@ -59,7 +59,7 @@ between table and chart moves the same way. Computed columns have a pale heading
 ## The chart
 
 - **Today**, top left, brings you back to today
-- **Both the table and the chart can be grabbed and pulled sideways.** Until it moves a few pixels a press is still a click
+- **Both the table and the chart can be grabbed and pulled in any direction.** Until it moves a few pixels a press is still a click
 - **Bars drag.** The ends (7px) stretch only the start or the end. Actual bars too. A row in progress (no actual end) does not gain an end date by being moved
 - **The handle inside the plan bar** sets the progress
 - **Pointing at a bar** shows its dates and whatever the settings chose — including columns off the table, and your own fields
@@ -217,7 +217,7 @@ What the company has decided goes in the **global** settings (administrators); w
 | Columns | Shown, width, order. Built-in columns and your own fields together. The task name stays first |
 | What a bar shows on hover | The items shown when pointing at a bar. Columns off the table can be chosen |
 | Statuses | Name, colour, the progress it stands for (empty: typed in), order |
-| Your own fields | Free, choice, free + choice, date, number. Renamable later. The type can change only while the column is empty |
+| Your own fields | Free, choice, free + choice, date, number. Renamable later. The type can change later; to date or number only when every value reads as one |
 | Bar colours | Plan, done, actual, summary, late, today, Saturday, Sunday, holiday, leave, waiting |
 | Members | Owner, editor, viewer |
 | API tokens | A token that opens this project only ([reference](reference.en.md#api)) |

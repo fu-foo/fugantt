@@ -414,6 +414,7 @@ const EN: Record<string, string> = {
   "予定進捗に届いていません": "Not up to the checkpoint it promised",
   "予定終了を過ぎて、実施終了が入っていません": "Past its planned end, with no actual end",
   "色を消す": "Clear the colour",
+  "その他…": "Other…",
   "背景": "Background",
   "文字": "Text",
   "実進捗": "Progress",
@@ -4524,13 +4525,17 @@ class Grid {
   }
 
   /**
-   * Grabbing either pane and pulling it sideways scrolls it.
+   * Grabbing either pane and pulling it scrolls it, the way paper moves under
+   * a hand: sideways, up and down, or both at once.
    *
    * A mouse on Windows has no sideways wheel, and a scrollbar at the bottom of
-   * a tall plan is a long way from the row being read. Only past a few pixels
-   * does a press become a pull, so a click still selects the cell it lands on.
-   * Bars, the column grips and the row handles stop the press before it gets
-   * here: grabbing a bar still moves the bar.
+   * a tall plan is a long way from the row being read. The pane follows the
+   * hand in both directions rather than locking to the first one, so where it
+   * ends up is always where the hand put it. The two panes share their
+   * vertical position, so pulling one up moves the other with it. Only past a
+   * few pixels does a press become a pull, so a click still selects the cell
+   * it lands on. Bars, the column grips and the row handles stop the press
+   * before it gets here: grabbing a bar still moves the bar.
    */
   private beginPan(event: PointerEvent): void {
     // A finger or a pen already scrolls the pane by itself.
@@ -4540,21 +4545,26 @@ class Grid {
     if (target.closest("input, select, textarea, button, a")) return;
 
     const pane = target.closest<HTMLElement>(".fg-pane-left, .fg-pane-chart");
-    if (!pane || pane.scrollWidth <= pane.clientWidth) return;
+    if (!pane) return;
+    if (pane.scrollWidth <= pane.clientWidth && pane.scrollHeight <= pane.clientHeight) return;
 
     const startX = event.clientX;
+    const startY = event.clientY;
     const startLeft = pane.scrollLeft;
+    const startTop = pane.scrollTop;
     let pulling = false;
 
     const move = (moved: PointerEvent) => {
       const dx = moved.clientX - startX;
+      const dy = moved.clientY - startY;
       if (!pulling) {
-        if (Math.abs(dx) < PAN_SLOP) return;
+        if (Math.hypot(dx, dy) < PAN_SLOP) return;
         pulling = true;
         pane.classList.add("is-panning");
         window.getSelection()?.removeAllRanges();
       }
       pane.scrollLeft = startLeft - dx;
+      pane.scrollTop = startTop - dy;
     };
 
     const end = () => {
@@ -6761,9 +6771,12 @@ class Grid {
    * name, which is a colour with the wrong tool: it sorts, it exports, it is
    * part of the name for ever. This is the same intent with none of that.
    *
-   * Swatches rather than a colour picker. A picker offers sixteen million
-   * answers to a question with about eight, and half of them are unreadable
-   * under black text.
+   * Swatches first, because they answer the usual question in one click and
+   * every pairing of them reads. "その他…" opens the system's own picker for
+   * the colour a team already uses for something — a client's brand, the
+   * colour of a department — and it is not narrowed: the person choosing can
+   * see what they chose. A colour from there that is on the row now shows as
+   * one more swatch, so the menu says what the row is.
    */
   private renderPalette(task: Task, close: () => void): HTMLElement {
     const block = element("div", "fg-palette");
@@ -6797,6 +6810,53 @@ class Grid {
         line.append(swatch);
       }
 
+      const chosen = current.toLowerCase();
+      if (chosen && !choices.includes(chosen)) {
+        const swatch = element("button", "fg-swatch is-current") as HTMLButtonElement;
+        swatch.type = "button";
+        swatch.title = chosen;
+        swatch.style.background = field === "background" ? chosen : "#fff";
+        if (field === "color") {
+          swatch.style.color = chosen;
+          swatch.textContent = "A";
+        }
+        swatch.addEventListener("mousedown", (event) => event.preventDefault());
+        swatch.addEventListener("click", () => {
+          close();
+          void this.paint(task, field, "");
+        });
+        line.append(swatch);
+      }
+
+      // The system picker. The input stays in the menu, invisible, so the
+      // picker opens from where the button is; the colour is written once the
+      // picker is closed on a choice, not on every step of dragging through it.
+      const picker = document.createElement("input");
+      picker.type = "color";
+      picker.className = "fg-swatch-picker";
+      picker.value = chosen || (field === "background" ? "#ffffff" : "#0f172a");
+      picker.tabIndex = -1;
+      picker.addEventListener("change", () => {
+        close();
+        void this.paint(task, field, picker.value.toLowerCase());
+      });
+
+      const other = element("button", "fg-swatch fg-swatch-other", t("その他…")) as HTMLButtonElement;
+      other.type = "button";
+      other.addEventListener("mousedown", (event) => event.preventDefault());
+      other.addEventListener("click", () => {
+        if (typeof picker.showPicker === "function") {
+          try {
+            picker.showPicker();
+            return;
+          } catch {
+            // Falls through to the click below where showPicker is refused.
+          }
+        }
+        picker.click();
+      });
+
+      line.append(other, picker);
       block.append(line);
     };
 

@@ -3712,12 +3712,42 @@ const editing = await page.evaluate(async () => {
     body: JSON.stringify({ field: "custom", field_id: made.id, value: "8" }),
   });
 
-  // 入ってしまえば、種類はもう変えられない。
-  const kindUsed = (await post("fields/kind", { field_id: made.id, kind: "date" })).status;
+  const setValue = (task, value) =>
+    fetch(`/api/projects/test-project/tasks/${task}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ field: "custom", field_id: made.id, value }),
+    });
+  const valuesNow = async () => {
+    const tasks = (await (await fetch("/api/projects/test-project/grid")).json()).tasks;
+    return Object.fromEntries(tasks.map((t) => [t.id, t.values[made.id] ?? ""]));
+  };
+
+  // 「8」は日付として読めない。断って、種類も値もそのまま。
+  const toDate = await post("fields/kind", { field_id: made.id, kind: "date" });
+  const kindUsed = toDate.status;
+  const refusedWith = await toDate.text();
+  const kindAfterRefusal = (await fields()).find((f) => f.id === made.id).kind;
 
   const after = (await fields()).find((f) => f.id === made.id);
-  const grid = await (await fetch("/api/projects/test-project/grid")).json();
-  const kept = grid.tasks.find((t) => t.id === "t-req").values[made.id];
+  const kept = (await valuesNow())["t-req"];
+
+  // 数値として読める値だけなら変わり、書き方もそろう。
+  await setValue("t-des", "１，２００");
+  const toNumber = (await post("fields/kind", { field_id: made.id, kind: "number" })).status;
+  const asNumber = await valuesNow();
+  const numberKind = (await fields()).find((f) => f.id === made.id).kind;
+
+  // 選択にすると、入っている値が選択肢になる。
+  const toSelect = (await post("fields/kind", { field_id: made.id, kind: "select" })).status;
+  const listed = (await fields()).find((f) => f.id === made.id).options.map((o) => o.value);
+
+  // 日付だけの列は日付にできる。
+  await setValue("t-req", "2026/8/5");
+  await setValue("t-des", "");
+  const toDateAgain = (await post("fields/kind", { field_id: made.id, kind: "date" })).status;
+  const asDate = (await valuesNow())["t-req"];
+  await setValue("t-req", "8");
 
   // 名前を変えたあとも同じ列であること。
   await post("fields/rename", { field_id: made.id, label: "" });
@@ -3725,13 +3755,26 @@ const editing = await page.evaluate(async () => {
 
   await post("fields/remove", { field_id: made.id });
 
-  return { name: after.label, kind: after.kind, in_use: after.in_use, kindEmpty, kindUsed, kept, blank };
+  return {
+    name: after.label, kind: after.kind, in_use: after.in_use, kindEmpty, kindUsed, kept, blank,
+    refusedWith, kindAfterRefusal, toNumber, numberKind, asNumber, toSelect, listed, toDateAgain, asDate,
+  };
 });
 
 check("独自項目の名前を変えられる", editing.name === "作業時間", editing.name);
 check("名前を変えても入力した値は残る", editing.kept === "8", String(editing.kept));
 check("空のうちは種類も変えられる", editing.kindEmpty < 400 && editing.kind === "text", JSON.stringify(editing));
-check("入力済みなら種類は変えられない", editing.kindUsed === 400, String(editing.kindUsed));
+check("読めない値があれば種類は変わらない",
+  editing.kindUsed === 400 && editing.kindAfterRefusal === "text", JSON.stringify(editing));
+check("断るときは読めない値を挙げる", editing.refusedWith.includes("8"), editing.refusedWith);
+check("入力済みでも、読める値なら数値にできる",
+  editing.toNumber < 400 && editing.numberKind === "number", JSON.stringify(editing));
+check("数値にすると書き方がそろう",
+  editing.asNumber["t-req"] === "8" && editing.asNumber["t-des"] === "1200", JSON.stringify(editing.asNumber));
+check("選択にすると入っている値が選択肢になる",
+  editing.toSelect < 400 && JSON.stringify(editing.listed) === JSON.stringify(["8", "1200"]), JSON.stringify(editing.listed));
+check("日付にすると書き方がそろう",
+  editing.toDateAgain < 400 && editing.asDate === "2026-08-05", JSON.stringify(editing));
 check("空の名前には変えられない", editing.blank === "作業時間", editing.blank);
 
 await page.reload({ waitUntil: "domcontentloaded" });
@@ -4341,6 +4384,57 @@ check(
   "文字色も付けられ、色でないものは断り、消せる",
   cleared.colour === "#b91c1c" && cleared.refused === 400 && cleared.cleared === "",
   JSON.stringify(cleared),
+);
+
+// 既製の色に無い色も「その他…」から選べる。選んだ色は、次に開いたとき今の色として並ぶ。
+const anyColour = await page.evaluate(async () => {
+  const rowOf = () => {
+    const named = [...document.querySelectorAll(".fg-pane-left .fg-row.fg-data .fg-cell-name")].map(
+      (c) => c.textContent.trim(),
+    );
+    return [...document.querySelectorAll(".fg-pane-left .fg-row.fg-data")][named.findIndex((n) => n.includes("テスト"))];
+  };
+  const open = async () => {
+    const cell = rowOf().querySelector(".fg-cell-name");
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    cell.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+    await new Promise((done) => setTimeout(done, 200));
+    return [...document.querySelectorAll(".fg-palette-row")];
+  };
+
+  let rows = await open();
+  const hasOther = rows.map((row) => !!row.querySelector(".fg-swatch-other"));
+  // OS の色選択は自動では操作できないので、選び終えたときと同じ change を起こす。
+  const picker = rows[0].querySelector("input[type=color]");
+  picker.value = "#123abc";
+  picker.dispatchEvent(new Event("change", { bubbles: true }));
+  await new Promise((done) => setTimeout(done, 700));
+
+  const grid = await (await fetch("/api/projects/test-project/grid")).json();
+  const stored = grid.tasks.find((t) => t.name === "テスト").background;
+  const painted = getComputedStyle(rowOf().querySelector(".fg-cell-name")).backgroundColor;
+  const menuClosed = !document.querySelector(".fg-menu");
+
+  rows = await open();
+  const current = [...rows[0].querySelectorAll(".fg-swatch.is-current")].map((s) => s.title);
+  // 今の色の見本をもう一度押せば外れる。既製の色と同じ。
+  rows[0].querySelector(".fg-swatch.is-current").click();
+  await new Promise((done) => setTimeout(done, 700));
+  const after = (await (await fetch("/api/projects/test-project/grid")).json()).tasks.find((t) => t.name === "テスト");
+
+  return { hasOther, stored, painted, menuClosed, current, removed: after.background };
+});
+
+check(
+  "その他… から既製に無い色を付けられる",
+  anyColour.hasOther.length === 2 && anyColour.hasOther.every(Boolean) &&
+    anyColour.stored === "#123abc" && anyColour.painted === "rgb(18, 58, 188)" && anyColour.menuClosed,
+  JSON.stringify(anyColour),
+);
+check(
+  "選んだ色は今の色として並び、押せば外れる",
+  JSON.stringify(anyColour.current) === JSON.stringify(["#123abc"]) && anyColour.removed === "",
+  JSON.stringify(anyColour),
 );
 
 // --- チャートマウスオーバー時の表示 -------------------------------------------------
@@ -7197,6 +7291,62 @@ check(
   "引かずに押せば、これまでどおりセルを選ぶ",
   tablePull.clicked[0] === 1 && tablePull.clicked[1] === 0,
   JSON.stringify(tablePull),
+);
+
+// 縦にも同じく、つまんだ紙のように動く。表を引けばチャートも同じ行までついてくる。
+// 種の計画は短いので、窓を低くして縦に余らせる。
+const verticalPull = await (async () => {
+  await page.setViewport({ width: 1680, height: 320 });
+  await settle();
+
+  /** 表の中の決まった一点に見えている行の名前。 */
+  const rowAt = (x, y) =>
+    page.evaluate(
+      (x, y) => document.elementFromPoint(x, y)?.closest(".fg-row.fg-data")?.querySelector(".fg-name-text")?.textContent ?? null,
+      x,
+      y,
+    );
+
+  const spot = await page.evaluate(() => {
+    const pane = document.querySelector(".fg-pane-left");
+    pane.scrollTop = pane.scrollHeight;
+    document.querySelector(".fg-pane-chart").scrollTop = pane.scrollHeight;
+    // 見出しのすぐ下。見出しは縦に送っても動かないので、ここに見える行が変わる。
+    const under = pane.querySelector(".fg-heading").getBoundingClientRect().bottom;
+    const name = pane.querySelector(".fg-row.fg-data .fg-name-text").getBoundingClientRect();
+    return { x: name.left + 20, y: under + 10, room: pane.scrollHeight - pane.clientHeight };
+  });
+  await settle();
+  const before = {
+    left: await page.evaluate(() => document.querySelector(".fg-pane-left").scrollTop),
+    row: await rowAt(spot.x, spot.y),
+  };
+
+  // 下へ引けば、上の行が見えてくる。少し横にぶれても縦は手のとおり。
+  await page.mouse.move(spot.x, spot.y);
+  await page.mouse.down();
+  for (let step = 1; step <= 10; step++) await page.mouse.move(spot.x + step / 2, spot.y + (60 * step) / 10);
+  await page.mouse.up();
+  await settle();
+
+  const after = await page.evaluate(() => ({
+    left: document.querySelector(".fg-pane-left").scrollTop,
+    chart: document.querySelector(".fg-pane-chart").scrollTop,
+  }));
+  const row = await rowAt(spot.x, spot.y);
+
+  await page.setViewport({ width: 1680, height: 700 });
+  await settle();
+  return { room: spot.room, before, after, row };
+})();
+
+check(
+  "表をつまんで縦に引くと動き、チャートもついてくる",
+  verticalPull.room > 60 &&
+    Math.abs(verticalPull.before.left - verticalPull.after.left - 60) <= 2 &&
+    Math.abs(verticalPull.after.chart - verticalPull.after.left) <= 1 &&
+    !!verticalPull.row && !!verticalPull.before.row && verticalPull.row !== verticalPull.before.row,
+  JSON.stringify(verticalPull),
 );
 
 check("JavaScript エラーが出ていない", pageErrors.length === 0, pageErrors.join(" / "));

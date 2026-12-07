@@ -231,6 +231,21 @@ html {
 .fg-swatch:hover {
   border-color: #0f172a;
 }
+.fg-swatch.fg-swatch-other {
+  width: auto;
+  padding: 0 6px;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+}
+.fg-swatch-picker {
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
 .fg-swatch.is-current {
   box-shadow: 0 0 0 2px #0f172a;
 }

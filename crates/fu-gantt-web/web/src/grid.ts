@@ -5723,7 +5723,32 @@ class Grid {
       // Choosing from the menu is the whole interaction; commit on change. And
       // step right: a choice is filled in along its row — status, then who —
       // where a typed column is filled in down the list.
-      select.addEventListener("change", () => void this.commitEdit(select.value, "right"));
+      let chosen = false;
+      select.addEventListener("change", () => {
+        chosen = true;
+        void this.commitEdit(select.value, "right");
+      });
+
+      // Where the browser draws the open list itself — Chrome on Windows and
+      // Linux — Enter goes to the list: it closes, and with the value unchanged
+      // there is no change event, so confirming what is already there took a
+      // second Enter. Only the key's release reaches the page. A release with no
+      // press seen here is that Enter; where the press does arrive, the grid's
+      // own handler has already committed it.
+      let pressed = false;
+      select.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") pressed = true;
+      });
+      select.addEventListener("keyup", (event) => {
+        if (event.key !== "Enter") return;
+        if (pressed) {
+          pressed = false;
+          return;
+        }
+        if (chosen || !this.editing) return;
+        chosen = true;
+        void this.commitEdit(select.value, "right");
+      });
       select.addEventListener("blur", () => {
         if (this.editing) void this.commitEdit(select.value, "stay");
       });

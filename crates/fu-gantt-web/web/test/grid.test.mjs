@@ -1968,14 +1968,19 @@ const dragActual = async (task, days, grab) => {
     const bar = rows[named.findIndex((n) => n.includes(task))]?.querySelector(".fg-actual");
     if (!bar) return null;
     const rect = bar.getBoundingClientRect();
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    // 進行中のバーは今日まで伸びるので、走らせる日によっては画面より長い。
+    // 真ん中は、見えている部分の真ん中。
+    const view = document.querySelector(".fg-pane-chart").getBoundingClientRect();
+    const left = Math.max(rect.x, view.left);
+    const right = Math.min(rect.x + rect.width, view.right - 20);
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, middle: (left + right) / 2 };
   }, task);
 
   if (!box) throw new Error(`実施バーが見つかりません: ${task}`);
 
   const y = box.y + box.height / 2;
   const from =
-    grab === "start" ? box.x + 3 : grab === "end" ? box.x + box.width - 3 : box.x + box.width / 2;
+    grab === "start" ? box.x + 3 : grab === "end" ? box.x + box.width - 3 : box.middle;
 
   await page.mouse.move(from, y);
   await page.mouse.down();
@@ -5760,8 +5765,16 @@ check(
 // プロジェクトごとの空き検索は、その計画のバーしか見えない。3案件持っている人は
 // どのページでも3倍空いて見える。全体版は同じ人の予定を全部合わせて数える。
 const everywhere = await page.evaluate(async () => {
-  const 月 = "2026-11";
+  // 過ぎた月は「経過済」になって割当に数えない。走らせる日によらず先の月で試す。
+  // 来年の11月の第1月曜から、月〜金を2週（10日）と、その2週目から始まる2週。
+  const 年 = new Date().getFullYear() + 1;
+  const 月 = `${年}-11`;
   const 期間 = `?from=${月}&to=${月}`;
+  const 日 = (n) => {
+    const first = new Date(Date.UTC(年, 10, 1));
+    const monday = 1 + ((8 - first.getUTCDay()) % 7);
+    return new Date(Date.UTC(年, 10, monday + n)).toISOString().slice(0, 10);
+  };
 
   const 作る = async (name, dates) => {
     await fetch("/projects", { method: "POST", body: new URLSearchParams({ name }), redirect: "manual" });
@@ -5796,8 +5809,8 @@ const everywhere = await page.evaluate(async () => {
   };
 
   // 11月の前半と、それに5日かぶる後半。別々の計画に1つずつ。
-  const 甲 = await 作る(`横断甲 ${Date.now()}`, "2026-11-02/2026-11-13");
-  const 乙 = await 作る(`横断乙 ${Date.now()}`, "2026-11-09/2026-11-20");
+  const 甲 = await 作る(`横断甲 ${Date.now()}`, `${日(0)}/${日(11)}`);
+  const 乙 = await 作る(`横断乙 ${Date.now()}`, `${日(7)}/${日(18)}`);
 
   return {
     甲だけ: await 読む(`/projects/${encodeURIComponent(甲)}/capacity${期間}`),
@@ -5806,7 +5819,7 @@ const everywhere = await page.evaluate(async () => {
   };
 });
 
-// 甲は10日、乙は10日、重なりは5日（11/9〜11/13）。合わせて15日埋まり、
+// 甲は10日、乙は10日、重なりは5日（2週目の月〜金）。合わせて15日埋まり、
 // 足し算の20日ではない。同じ日に2つあることは「重複」に出る。
 check(
   "全体の空き検索は同じ人の予定を合わせて数える",

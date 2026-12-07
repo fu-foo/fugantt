@@ -3893,7 +3893,25 @@ ${lines.join("\n")}` : "";
           } catch {
           }
         });
-        select.addEventListener("change", () => void this.commitEdit(select.value, "right"));
+        let chosen = false;
+        select.addEventListener("change", () => {
+          chosen = true;
+          void this.commitEdit(select.value, "right");
+        });
+        let pressed = false;
+        select.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") pressed = true;
+        });
+        select.addEventListener("keyup", (event) => {
+          if (event.key !== "Enter") return;
+          if (pressed) {
+            pressed = false;
+            return;
+          }
+          if (chosen || !this.editing) return;
+          chosen = true;
+          void this.commitEdit(select.value, "right");
+        });
         select.addEventListener("blur", () => {
           if (this.editing) void this.commitEdit(select.value, "stay");
         });

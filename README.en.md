@@ -206,7 +206,10 @@ Cloudflare Access, `skip_auth_routes` on oauth2-proxy). The front must pass `Hos
   database do not see each other's changes on screen (change notices travel only inside one server)
 - **Do not put the database on a shared folder and open it from each PC.** Besides the above, SQLite's locking cannot
   be trusted over a network file system, and the file can be corrupted
-- **Updating is replacing the executable.** Migrations run by themselves; there is no going back to an older version. Back up first.
+- **Updating is replacing the executable.** Migrations run by themselves; there is no going back to an older version.
+  An update that changes the database's shape first copies it, as it was, to `fugantt-before-<version>-<time>.db` beside the database
+  (if the copy cannot be made, nothing is changed and it stops). To go back, give that file to Restore in the global settings. The copies
+  are never removed; delete them by hand when they are no longer wanted.
   The database is looked for the same way, so an existing `fugantt.db` carries on.
   The running version is at the bottom of the drawer, and in `fugantt status`
 - **Upgrading from 0.3 or earlier: the port changed** from 3000 to 1861. Fix bookmarks and `docker run -p 3000:3000`,

@@ -12,4 +12,4 @@ fu-gantt-web = { path = "../../crates/fu-gantt-web" }
 jiff.workspace = true
 serde_json.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-topcoat = "0.5"
+topcoat = "0.8"

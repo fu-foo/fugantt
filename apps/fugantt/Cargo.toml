@@ -14,7 +14,7 @@ publish = false
 fu-gantt-web = { path = "../../crates/fu-gantt-web" }
 fu-gantt-core = { path = "../../crates/fu-gantt-core", features = ["sqlx"] }
 fu-calendar = { path = "../../crates/fu-calendar" }
-argon2 = "0.5"
+argon2 = "0.6"
 # Named directly for the request parts a layer reads; already in the tree
 # under topcoat.
 http = "1"
@@ -26,10 +26,10 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-topcoat = { version = "0.5", features = ["tailwind", "multipart", "sse"] }
+topcoat = { version = "0.8", features = ["tailwind", "multipart", "sse"] }
 uuid = { version = "1", features = ["v4"] }
 http-body-util = "0.1"
 
 [build-dependencies]
 # `default-features = false` keeps the build script off the server stack.
-topcoat = { version = "0.5", default-features = false, features = ["tailwind"] }
+topcoat = { version = "0.8", default-features = false, features = ["tailwind"] }

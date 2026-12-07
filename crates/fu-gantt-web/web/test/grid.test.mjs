@@ -92,7 +92,15 @@ await page.evaluate(
 execFileSync("sqlite3", [DB, "DELETE FROM project_settings WHERE project_id = 'test-project'"]);
 // The same for the account's own look: a run that left it dark would have the
 // next one testing a theme nobody asked for.
-execFileSync("sqlite3", [DB, `UPDATE users SET theme = '', custom_css = '' WHERE email = '${EMAIL}'`]);
+//
+// 名前も同じ。登録したての名前は @ の前（grid-test）だが、言語を切り替える
+// テストが /me/name に名前ごと送るので、そこから先はメールアドレスになる。
+// 「誰が変えたかを知らせる」は新しい DB の1回目だけ落ちていた——その時点では
+// まだ grid-test だったから。始まりで揃えておく。
+execFileSync("sqlite3", [
+  DB,
+  `UPDATE users SET theme = '', custom_css = '', display_name = '${EMAIL}', language = '' WHERE email = '${EMAIL}'`,
+]);
 execFileSync("sh", [join(here, "seed.sh"), DB, EMAIL], { stdio: "inherit" });
 
 // Not `networkidle0`: the live-update stream stays open, so the network never
@@ -1154,23 +1162,41 @@ check(
 await page.keyboard.press("Escape");
 await settle();
 
-// 横に隠れた列へ移っても画面内に入る
+// 横に隠れた列へ移っても画面内に入る。
+// 表の幅は固定列（タスク名）より広く取る。昔は 260px で、タスク名の列（288px）より
+// 狭かった——横に場所が無いので、選んだセルはタスク名の下に潜ったまま、それでも
+// 「表の枠の内側にある」ので通っていた。枠の内側かではなく、真ん中を指して
+// そのセルに当たるか、で測る。
 await page.evaluate(() => {
-  document.querySelector(".fg-grid").style.setProperty("--fg-pane-width", "260px");
+  const pinned = document.querySelector(".fg-pane-left .fg-heading .is-frozen");
+  const width = Math.ceil(pinned.getBoundingClientRect().width) + 240;
+  document.querySelector(".fg-grid").style.setProperty("--fg-pane-width", `${width}px`);
 });
 await selectCell(0, 0);
 for (let i = 0; i < COLUMN["コメント"]; i++) await page.keyboard.press("ArrowRight");
 await settle();
+const hiddenColumn = await page.evaluate(() => {
+  const cell = document.querySelector(".fg-cell.is-selected");
+  const pane = document.querySelector(".fg-pane-left");
+  if (!cell || !pane) return null;
+  const a = cell.getBoundingClientRect();
+  const b = pane.getBoundingClientRect();
+  const pinned = cell.parentElement.querySelector(".is-frozen").getBoundingClientRect().right;
+  const hit = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
+  return {
+    key: [...cell.classList].find((name) => name.startsWith("fg-cell-")),
+    clearOfPinned: a.left >= pinned - 1,
+    insidePane: a.right <= b.left + pane.clientWidth + 1,
+    hit: hit === cell || cell.contains(hit),
+  };
+});
 check(
   "隠れた列に移ると横スクロールで見える",
-  await page.evaluate(() => {
-    const cell = document.querySelector(".fg-cell.is-selected");
-    const pane = document.querySelector(".fg-pane-left");
-    if (!cell || !pane) return false;
-    const a = cell.getBoundingClientRect();
-    const b = pane.getBoundingClientRect();
-    return a.left >= b.left - 1 && a.right <= b.right + 1;
-  }),
+  hiddenColumn?.key === "fg-cell-note" &&
+    hiddenColumn.clearOfPinned &&
+    hiddenColumn.insidePane &&
+    hiddenColumn.hit,
+  JSON.stringify(hiddenColumn),
 );
 await page.evaluate(() => window.localStorage.removeItem("fugantt:pane-width"));
 await page.reload({ waitUntil: "domcontentloaded" });

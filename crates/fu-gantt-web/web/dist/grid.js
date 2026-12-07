@@ -795,7 +795,8 @@
               { method: "POST", body: { id: set.id } }
             );
           });
-          row.append(use, drop);
+          row.append(use);
+          if (!shared || this.data.can_edit) row.append(drop);
           menu.append(row);
         }
       };
@@ -831,7 +832,9 @@
         event.stopPropagation();
         if (event.key === "Enter") save.click();
       });
-      menu.append(name, mine, save);
+      menu.append(name);
+      if (this.data.can_edit) menu.append(mine);
+      menu.append(save);
       document.body.append(menu);
       const placed = menu.getBoundingClientRect();
       if (placed.right > window.innerWidth) {

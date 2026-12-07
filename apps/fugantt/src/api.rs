@@ -2439,6 +2439,12 @@ async fn save_filter_set(cx: &Cx, Json(set): Json<SaveFilterSet>) -> Result<Json
     let project_id = project::id_from_path(cx)?.to_owned();
     let project = project::authorize(cx, &user.id, &project_id).await?;
 
+    // A shared view is part of how the team reads the plan, so changing one is
+    // editing; someone who may only read keeps views of their own.
+    if set.shared && !project.can_edit() {
+        return Err(forbidden().into());
+    }
+
     let name = set.name.trim();
     if name.is_empty() {
         return Err(bad_request(l.t("名前を入れてください。")).into());
@@ -2488,15 +2494,17 @@ async fn remove_filter_set(cx: &Cx, Json(which): Json<RemoveFilterSet>) -> Resul
     let project_id = project::id_from_path(cx)?.to_owned();
     let project = project::authorize(cx, &user.id, &project_id).await?;
 
-    // Mine, or — if it belongs to everybody — anybody's to tidy up. A shared
-    // view that only its author can remove outlives the author's interest in it.
+    // Mine, or — if it belongs to everybody — anybody's who may edit to tidy
+    // up. A shared view that only its author can remove outlives the author's
+    // interest in it; one that a reader can remove is not the team's any more.
     sqlx::query(
         "DELETE FROM filter_sets
-          WHERE id = ?1 AND project_id = ?2 AND (user_id IS NULL OR user_id = ?3)",
+          WHERE id = ?1 AND project_id = ?2 AND ((user_id IS NULL AND ?4) OR user_id = ?3)",
     )
     .bind(&which.id)
     .bind(&project_id)
     .bind(&user.id)
+    .bind(project.can_edit())
     .execute(db::pool(cx))
     .await?;
 

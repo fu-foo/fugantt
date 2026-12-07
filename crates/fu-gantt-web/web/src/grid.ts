@@ -1389,7 +1389,9 @@ class Grid {
           );
         });
 
-        row.append(use, drop);
+        // A reader keeps the team's views but does not change them.
+        row.append(use);
+        if (!shared || this.data.can_edit) row.append(drop);
         menu.append(row);
       }
     };
@@ -1435,7 +1437,9 @@ class Grid {
       if (event.key === "Enter") save.click();
     });
 
-    menu.append(name, mine, save);
+    menu.append(name);
+    if (this.data.can_edit) menu.append(mine);
+    menu.append(save);
     document.body.append(menu);
 
     const placed = menu.getBoundingClientRect();

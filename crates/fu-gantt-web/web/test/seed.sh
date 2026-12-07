@@ -17,7 +17,10 @@ if [ -z "$USER_ID" ]; then
 fi
 
 sqlite3 "$DB" <<SQL
--- The sqlite3 CLI leaves foreign keys off, so cascades do not fire here.
+-- The sqlite3 CLI leaves foreign keys off, so cascades do not fire here. That
+-- is relied on for test-project: it is deleted and made again under the same
+-- id, and its settings, fields and statuses carry over to the new one. What the
+-- throwaway projects leave behind is cleared at the end of this script.
 DELETE FROM tasks WHERE project_id = 'test-project';
 DELETE FROM project_members WHERE project_id = 'test-project';
 DELETE FROM projects WHERE id = 'test-project';
@@ -78,3 +81,14 @@ UPDATE tasks SET targets = date('now','-12 day') || '/50' || char(10)
                         || date('now','+30 day') || '/90' WHERE id = 't-des';
 UPDATE tasks SET targets = date('now','-19 day') || '/50' WHERE id = 't-doc';
 SQL
+
+# Rows the throwaway projects above left behind, now that nothing points at
+# them. A database holding them is one /admin/restore rightly refuses as
+# inconsistent, which read as "restoring a backup is broken". Repeated, since
+# clearing a task can leave its own values pointing at nothing.
+for _ in 1 2 3 4 5; do
+  ORPHANS=$(sqlite3 "$DB" "PRAGMA foreign_key_check" |
+    awk -F'|' '$2 != "" { printf "DELETE FROM \"%s\" WHERE rowid = %s;\n", $1, $2 }')
+  [ -z "$ORPHANS" ] && break
+  printf '%s\n' "$ORPHANS" | sqlite3 "$DB"
+done

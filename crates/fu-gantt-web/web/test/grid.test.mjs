@@ -5208,6 +5208,80 @@ const left = await page.evaluate(async () => {
 check("いらなくなった条件は消せる", left === 0, `${left}件`);
 await clearFilters();
 
+// みんなの条件はチームの画面の一部。読むだけの人は使えるが、作れも消せもしない。
+// 自分の条件は読むだけの人でも持てる。
+const readerSets = await (async () => {
+  const post = (path, body) =>
+    page.evaluate(
+      async (path, body) =>
+        (await fetch(`/api/projects/test-project/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })).status,
+      path,
+      body,
+    );
+  const stored = () =>
+    page.evaluate(async () => (await (await fetch("/api/projects/test-project/grid")).json()).filter_sets);
+
+  await post("filters", { name: "チームの", shared: true, conditions: "{}" });
+  const teams = (await stored()).find((set) => set.shared);
+
+  const role = (to) =>
+    execFileSync("sqlite3", [
+      DB,
+      `UPDATE project_members SET role = '${to}' WHERE project_id = 'test-project'
+         AND user_id = (SELECT id FROM users WHERE email = '${EMAIL}')`,
+    ]);
+
+  role("viewer");
+  try {
+    const shareStatus = await post("filters", { name: "読む人の共有", shared: true, conditions: "{}" });
+    const ownStatus = await post("filters", { name: "読む人の自分用", shared: false, conditions: "{}" });
+    await post("filters/remove", { id: teams.id });
+    const after = (await stored()).map((set) => `${set.shared ? "みんな" : "自分"}:${set.name}`);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".fg-grid");
+    await settle();
+    const menu = await page.evaluate(async () => {
+      document.querySelector(".fg-filter-sets").click();
+      await new Promise((done) => setTimeout(done, 200));
+      const rows = [...document.querySelectorAll(".fg-sets-row")].map((row) => ({
+        name: row.querySelector(".fg-menu-item").textContent,
+        removable: !!row.querySelector(".fg-sets-remove"),
+      }));
+      return { rows, scope: !!document.querySelector(".fg-sets-scope") };
+    });
+    await page.keyboard.press("Escape");
+    return { shareStatus, ownStatus, after, menu };
+  } finally {
+    role("owner");
+    for (const set of await stored()) await post("filters/remove", { id: set.id });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".fg-grid");
+    await settle();
+  }
+})();
+
+check(
+  "読むだけの人は、みんなの条件を作れず消せない",
+  readerSets.shareStatus === 403 &&
+    readerSets.after.includes("みんな:チームの") &&
+    !readerSets.after.includes("みんな:読む人の共有"),
+  JSON.stringify(readerSets),
+);
+check("読むだけの人も、自分の条件は持てる",
+  readerSets.ownStatus < 400 && readerSets.after.includes("自分:読む人の自分用"), JSON.stringify(readerSets));
+check(
+  "読むだけの人の画面には、みんなで使う も みんなの条件の × も出ない",
+  !readerSets.menu.scope &&
+    readerSets.menu.rows.some((row) => row.name === "チームの" && !row.removable) &&
+    readerSets.menu.rows.some((row) => row.name === "読む人の自分用" && row.removable),
+  JSON.stringify(readerSets.menu),
+);
+
 // --- 見た目（自分の設定）-------------------------------------------------------
 
 // テーマも自分用の CSS も、自分の画面にだけ効く。ほかの人に影響しないことが要件。

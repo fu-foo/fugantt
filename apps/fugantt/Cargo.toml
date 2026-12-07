@@ -21,7 +21,7 @@ http = "1"
 futures-core = "0.3.34"
 futures-util = "0.3.34"
 jiff.workspace = true
-rust_xlsxwriter = "0.97.1"
+rust_xlsxwriter = "0.105.0"
 serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }

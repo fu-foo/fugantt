@@ -2146,6 +2146,42 @@ check(
   }),
 );
 
+// 履歴に残るのは、打った文字ではなくセルに入った値。「1205」は日付として入る。
+// 期間は変更前も変更後も「開始/終了」の同じ形で。
+const recorded = await page.evaluate(async () => {
+  const send = (field, value) =>
+    fetch("/api/projects/test-project/tasks/t-imp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ field, value }),
+    });
+  const newest = async () => {
+    const html = await (await fetch("/projects/test-project/history")).text();
+    return new DOMParser().parseFromString(html, "text/html").querySelector("ul li")?.textContent.replace(/\s+/g, " ").trim() ?? "";
+  };
+
+  await send("due", "1205");
+  const due = await newest();
+  const grid = await (await fetch("/api/projects/test-project/grid")).json();
+  const task = grid.tasks.find((t) => t.id === "t-imp");
+  await send("schedule", `${task.start}/${task.end}`.replace(/-\d\d$/, "-28"));
+  const schedule = await newest();
+  await send("schedule", `${task.start}/${task.end}`);
+  await send("due", "");
+  return { due, schedule, start: task.start, end: task.end };
+});
+const thisYear = new Date().getFullYear();
+check(
+  "履歴には打った文字ではなく入った日付が残る",
+  recorded.due.includes(`${thisYear}-12-05`) && !/→\s*1205/.test(recorded.due),
+  recorded.due,
+);
+check(
+  "期間の履歴は前も後も開始/終了",
+  recorded.schedule.includes(`${recorded.start}/${recorded.end}`),
+  recorded.schedule,
+);
+
 // 選択行をチャート側で塗りつぶすと、暦の縞が消えて「描かれていない行」に見える。
 await selectCell(2, 0);
 await settle();

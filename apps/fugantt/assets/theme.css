@@ -272,11 +272,14 @@
   border-color: var(--good-ink);
 }
 
-.divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+/* Every child, not only the second onward. Tailwind 4 draws the divider under
+   each item but the last, so the first line belongs to the first item; the
+   older `* ~ *` form left that one line in the light theme's colour. */
+.divide-slate-100 > * {
   border-color: var(--rule-soft);
 }
 
-.divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+.divide-slate-200 > * {
   border-color: var(--rule);
 }
 

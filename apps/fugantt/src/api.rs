@@ -623,12 +623,10 @@ async fn update_task(cx: &Cx, Json(edit): Json<CellEdit>) -> Result<Json<Mutatio
         return Err(bad_request(l.t("他の人が先に変更しています。取り消しませんでした。")).into());
     }
 
-    let column = column_of(edit.field);
-    let before = if column.is_empty() {
-        String::new()
-    } else {
-        history::current_value(cx, &task_id, column).await
-    };
+    // The cell as the history page will show it: a span with neither end is
+    // nothing, not a lone "/".
+    let recorded = |cell: String| if cell == "/" { String::new() } else { cell };
+    let before = recorded(current_cell(cx, &task_id, &edit).await);
 
     // What this edit leaves the row's progress at, when it is about progress at
     // all. The follow-on writes below need it.
@@ -745,6 +743,11 @@ async fn update_task(cx: &Cx, Json(edit): Json<CellEdit>) -> Result<Json<Mutatio
         }
     }
 
+    // What was stored, not what was typed: `305` in a date cell is kept as
+    // 2026-03-05, and the record of the change has to say the same thing the
+    // cell now does.
+    let after = recorded(current_cell(cx, &task_id, &edit).await);
+
     history::record(
         cx,
         history::Entry {
@@ -754,7 +757,7 @@ async fn update_task(cx: &Cx, Json(edit): Json<CellEdit>) -> Result<Json<Mutatio
             action: "変更",
             field: field_label(edit.field),
             before: &before,
-            after: value,
+            after: &after,
             actor: user.display(),
         },
     )

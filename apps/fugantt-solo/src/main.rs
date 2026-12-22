@@ -187,6 +187,17 @@ mod tests {
         );
     }
 
+    /// One release, one number: they are the same program.
+    #[test]
+    fn both_programs_have_the_same_version() {
+        let theirs = include_str!("../../fugantt/Cargo.toml")
+            .lines()
+            .find_map(|line| line.strip_prefix("version = "))
+            .unwrap();
+
+        assert_eq!(theirs.trim_matches('"'), env!("CARGO_PKG_VERSION"));
+    }
+
     #[test]
     fn only_our_own_pages_stay_in_the_window() {
         let stays = |url: &str| stays(&Url::parse(url).unwrap(), 18610);

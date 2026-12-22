@@ -3,6 +3,7 @@ name = "fugantt-solo"
 version = "1.4.4"
 description = "fugantt for one person: the same plan, in a window of its own."
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true

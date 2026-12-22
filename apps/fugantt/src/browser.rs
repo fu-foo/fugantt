@@ -8,7 +8,11 @@
 //! Only when the server is bound to loopback. A container or a LAN host is
 //! nobody's desktop, and there is no browser there to open.
 
-use std::{process::Command, time::Duration};
+use std::{
+    path::PathBuf,
+    process::{Command, Stdio},
+    time::Duration,
+};
 
 /// What to do about the page when the server starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,11 +123,52 @@ fn launch(open: Open, url: &str) {
 /// Edge in application mode: a window with no address bar and its own place on
 /// the taskbar. It is on every supported Windows, so this is not a gamble —
 /// but it is still checked, and an ordinary tab is a fine second best.
+///
+/// Its output goes nowhere: Edge logs to the console it was started from, which
+/// is where the address and the database are printed for a person to read.
 fn windowed(url: &str) -> bool {
-    Command::new("msedge")
+    let Some(edge) = edge() else {
+        return false;
+    };
+
+    Command::new(edge)
         .arg(format!("--app={url}"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .is_ok()
+}
+
+/// Where Edge is. It is not on `PATH`: first the places its installer uses,
+/// then what it registered, for one that was put somewhere else.
+fn edge() -> Option<PathBuf> {
+    let installed = ["ProgramFiles(x86)", "ProgramFiles"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|dir| PathBuf::from(dir).join(r"Microsoft\Edge\Application\msedge.exe"));
+
+    let registered = ["HKCU", "HKLM"].into_iter().filter_map(|root| {
+        let key = format!(r"{root}\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe");
+        let answer = Command::new("reg")
+            .args(["query", &key, "/ve"])
+            .output()
+            .ok()?;
+        registered_path(&String::from_utf8_lossy(&answer.stdout))
+    });
+
+    installed.chain(registered).find(|path| path.is_file())
+}
+
+/// The value in what `reg query … /ve` prints. The name before the type is
+/// translated — `(Default)`, `(既定)` — so the type is what is looked for.
+fn registered_path(answer: &str) -> Option<PathBuf> {
+    answer
+        .lines()
+        .find_map(|line| line.split_once("REG_SZ"))
+        .map(|(_, value)| value.trim().trim_matches('"'))
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 #[cfg(test)]
@@ -143,6 +188,21 @@ mod tests {
         assert_eq!(wanted("192.168.1.10"), Open::Nothing);
         assert_ne!(wanted("127.0.0.1"), Open::Nothing);
         assert_ne!(wanted("localhost"), Open::Nothing);
+    }
+
+    /// On a Japanese Windows the value's name comes in Japanese, and in an
+    /// encoding that is not this one.
+    #[test]
+    fn the_registered_edge_is_read_in_any_language() {
+        let edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+        for name in ["(Default)", "(既定)", "(\u{fffd}\u{fffd})"] {
+            let answer =
+                format!("\r\nHKEY_LOCAL_MACHINE\\X\r\n    {name}    REG_SZ    {edge}\r\n\r\n");
+            assert_eq!(registered_path(&answer), Some(PathBuf::from(edge)));
+        }
+
+        assert_eq!(registered_path(""), None);
+        assert_eq!(registered_path("    (Default)    REG_SZ    \r\n"), None);
     }
 
     /// What is printed has to be somewhere a browser can go.

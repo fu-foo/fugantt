@@ -1,2 +1,4 @@
 *.db binary
 apps/fugantt/tests/golden/* text eol=lf
+# Their checksums are written into every database, and CRLF changes them.
+apps/fugantt/migrations/*.sql text eol=lf

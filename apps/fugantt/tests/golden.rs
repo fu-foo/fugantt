@@ -59,6 +59,9 @@ fn html(server: &Server, path: &str) -> String {
         body = body.replace(&*dir.to_string_lossy(), "DIR");
     }
 
+    // The one separator that follows it is the machine's own as well.
+    let body = body.replace("DIR\\", "DIR/");
+
     unhash(&body) + "\n"
 }
 

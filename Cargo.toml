@@ -6,6 +6,8 @@ default-members = ["apps/fugantt", "crates/fu-calendar", "crates/fu-gantt-core",
 
 [workspace.package]
 edition = "2024"
+# What topcoat 0.5 asks for.
+rust-version = "1.95"
 license = "Apache-2.0"
 repository = "https://github.com/fu-foo/fugantt"
 homepage = "https://github.com/fu-foo/fugantt"

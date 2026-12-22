@@ -76,6 +76,8 @@ Besides solo, four binaries on every [release](https://github.com/fu-foo/fugantt
 
 ### Windows
 
+For yourself alone, [fugantt solo](#for-yourself-fugantt-solo) is the one: double-click it, and that is all.
+
 **① Unzip and run**
 
 1. Download `fugantt-windows-x86_64.zip` from [Releases](https://github.com/fu-foo/fugantt/releases)
@@ -236,7 +238,7 @@ Cloudflare Access, `skip_auth_routes` on oauth2-proxy). The front must pass `Hos
 - **Do not put the database on a shared folder and open it from each PC.** Besides the above, SQLite's locking cannot
   be trusted over a network file system, and the file can be corrupted
 - **Updating is replacing the executable.** Migrations run by themselves; there is no going back to an older version.
-  An update that changes the database's shape first copies it, as it was, to `fugantt-before-<version>-<time>.db` beside the database
+  An update that changes the database's shape (or that first opens one made by a Windows build up to 1.4.4) first copies it, as it was, to `fugantt-before-<version>-<time>.db` beside the database
   (if the copy cannot be made, nothing is changed and it stops). To go back, give that file to Restore in the global settings. The copies
   are never removed; delete them by hand when they are no longer wanted.
   The database is looked for the same way, so an existing `fugantt.db` carries on.
@@ -254,7 +256,7 @@ Cloudflare Access, `skip_auth_routes` on oauth2-proxy). The front must pass `Hos
 
 ## Development
 
-Needs Rust (the latest stable) and topcoat-cli.
+Needs Rust (1.95 or later) and topcoat-cli.
 
 ```sh
 cargo install topcoat-cli --version 0.5.0

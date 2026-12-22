@@ -5,6 +5,7 @@ use std::{
 
 use sqlx::{
     SqlitePool,
+    migrate::{MigrateError, Migration, Migrator},
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
 use topcoat::context::{Cx, app_context};
@@ -32,12 +33,98 @@ pub async fn connect(path: &str) -> Result<SqlitePool, Box<dyn Error>> {
         .connect_with(options)
         .await?;
 
-    let migrator = sqlx::migrate!();
-    keep_a_copy_before_migrating(&pool, path, &migrator).await?;
-    migrator.run(&pool).await?;
+    keep_a_copy_before_migrating(&pool, path, &migrator()).await?;
+    migrate(&pool).await?;
     ensure_an_admin(&pool).await?;
 
     Ok(pool)
+}
+
+/// The migrations, with LF whatever the checkout they were built from had.
+///
+/// Their checksums are written into every database, and a database moves
+/// between systems. Git on Windows hands out CRLF unless told otherwise, so the
+/// Windows builds up to 1.4.4 and all the others could not open each other's.
+fn migrator() -> Migrator {
+    let mut migrator = sqlx::migrate!();
+
+    if migrator.iter().any(|one| one.sql.contains("\r\n")) {
+        for one in migrator.migrations.to_mut() {
+            *one = with_sql(one, one.sql.replace("\r\n", "\n"));
+        }
+    }
+
+    migrator
+}
+
+/// The same migration under other text, and so under another checksum.
+fn with_sql(migration: &Migration, sql: String) -> Migration {
+    Migration::new(
+        migration.version,
+        migration.description.clone(),
+        migration.migration_type,
+        sql.into(),
+        migration.no_tx,
+    )
+}
+
+/// Brings a database up to this version, wherever it was made.
+pub async fn migrate(pool: &SqlitePool) -> Result<(), MigrateError> {
+    let migrator = migrator();
+    let settled = settled_checksums(pool, &migrator).await?;
+
+    if !settled.is_empty() {
+        let mut transaction = pool.begin().await?;
+        for (version, checksum) in settled {
+            sqlx::query("UPDATE _sqlx_migrations SET checksum = ?1 WHERE version = ?2")
+                .bind(checksum)
+                .bind(version)
+                .execute(&mut *transaction)
+                .await?;
+        }
+        transaction.commit().await?;
+    }
+
+    migrator.run(pool).await
+}
+
+/// The checksums to put right: those of the very same SQL with CRLF.
+///
+/// Nothing when any other row is off — a migration that really differs, or one
+/// from a newer version. That database is refused, and is not to be touched.
+async fn settled_checksums(
+    pool: &SqlitePool,
+    migrator: &Migrator,
+) -> Result<Vec<(i64, Vec<u8>)>, sqlx::Error> {
+    let (tracked,) = sqlx::query_as::<_, (i64,)>(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(pool)
+    .await?;
+    if tracked == 0 {
+        return Ok(Vec::new());
+    }
+
+    let applied: Vec<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT version, checksum FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await?;
+
+    let mut settled = Vec::new();
+    for (version, checksum) in applied {
+        let Some(ours) = migrator.iter().find(|one| one.version == version) else {
+            return Ok(Vec::new());
+        };
+        if *ours.checksum == *checksum {
+            continue;
+        }
+        if *with_sql(ours, ours.sql.replace('\n', "\r\n")).checksum != *checksum {
+            return Ok(Vec::new());
+        }
+        settled.push((version, ours.checksum.to_vec()));
+    }
+
+    Ok(settled)
 }
 
 /// Copies the database aside when this version is about to change its shape.
@@ -49,7 +136,8 @@ pub async fn connect(path: &str) -> Result<SqlitePool, Box<dyn Error>> {
 /// the same kind of file the backup screen makes, so the same screen restores it.
 ///
 /// Only when there is a migration still to run on a database that already has
-/// some: a new database has nothing to lose, and an ordinary restart changes
+/// some, or its checksums are to be put right, after which the version that
+/// made it can no longer open it: a new database has nothing to lose, and an ordinary restart changes
 /// nothing. The copies are never removed; there is one per update that changed
 /// something, and which ones to keep is the owner's call.
 ///
@@ -58,7 +146,7 @@ pub async fn connect(path: &str) -> Result<SqlitePool, Box<dyn Error>> {
 async fn keep_a_copy_before_migrating(
     pool: &SqlitePool,
     path: &str,
-    migrator: &sqlx::migrate::Migrator,
+    migrator: &Migrator,
 ) -> Result<(), Box<dyn Error>> {
     let (tracked,) = sqlx::query_as::<_, (i64,)>(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
@@ -87,7 +175,7 @@ async fn keep_a_copy_before_migrating(
                 .any(|(version,)| *version == migration.version)
         });
 
-    if !pending {
+    if !pending && settled_checksums(pool, migrator).await?.is_empty() {
         return Ok(());
     }
 
@@ -226,6 +314,20 @@ pub fn data_dir() -> Option<std::path::PathBuf> {
     }
 }
 
+/// Gives a database the checksums a Windows build up to 1.4.4 wrote.
+#[cfg(test)]
+async fn as_an_older_windows_build_left_it(pool: &SqlitePool) {
+    for migration in migrator().iter() {
+        let theirs = with_sql(migration, migration.sql.replace('\n', "\r\n"));
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ?1 WHERE version = ?2")
+            .bind(theirs.checksum.to_vec())
+            .bind(migration.version)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,7 +373,7 @@ mod tests {
 
         // As if this database were written by the version before the newest
         // migration.
-        let migrator = sqlx::migrate!();
+        let migrator = migrator();
         let newest = migrator.iter().map(|m| m.version).max().unwrap();
         sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?1")
             .bind(newest)
@@ -305,6 +407,73 @@ mod tests {
         assert_eq!(users, 1);
 
         copy.close().await;
+        pool.close().await;
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Everything the ledger of migrations says, as it is on disk.
+    async fn ledger(pool: &SqlitePool) -> Vec<(i64, Vec<u8>)> {
+        sqlx::query_as("SELECT version, checksum FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    /// The Windows builds up to 1.4.4 carried the migrations with CRLF, and so
+    /// do the checksums in every database they made. Those are people's plans.
+    #[tokio::test]
+    async fn a_database_from_an_older_windows_build_opens() {
+        let dir = std::env::temp_dir().join(format!("fugantt-crlf-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let live = dir.join(FILE_NAME);
+        let live = live.to_string_lossy();
+
+        let pool = connect(&live).await.unwrap();
+        let ours = ledger(&pool).await;
+        as_an_older_windows_build_left_it(&pool).await;
+        let theirs = ledger(&pool).await;
+        assert!(ours.iter().zip(&theirs).all(|(a, b)| a != b));
+        pool.close().await;
+
+        let pool = connect(&live).await.unwrap();
+        assert_eq!(ledger(&pool).await, ours);
+        pool.close().await;
+
+        // The old program cannot open it any more, so it is kept as it was.
+        let copies = copies_in(&dir);
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        let copy = SqlitePool::connect(&format!("sqlite://{}", copies[0].display()))
+            .await
+            .unwrap();
+        assert_eq!(ledger(&copy).await, theirs);
+        copy.close().await;
+
+        // Once is enough.
+        connect(&live).await.unwrap().close().await;
+        assert_eq!(copies_in(&dir).len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Only the line endings are forgiven. One migration that really differs
+    /// means this is not the database it looks like, and none of it is touched.
+    #[tokio::test]
+    async fn a_migration_that_really_differs_is_still_refused() {
+        let dir = std::env::temp_dir().join(format!("fugantt-differs-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let live = dir.join(FILE_NAME);
+        let live = live.to_string_lossy();
+
+        let pool = connect(&live).await.unwrap();
+        as_an_older_windows_build_left_it(&pool).await;
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = x'00' WHERE version = 3")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let before = ledger(&pool).await;
+
+        assert!(connect(&live).await.is_err());
+        assert_eq!(ledger(&pool).await, before);
+
         pool.close().await;
         std::fs::remove_dir_all(&dir).ok();
     }

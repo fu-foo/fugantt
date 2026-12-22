@@ -96,11 +96,16 @@ async fn serve(settings: config::Loaded) -> Result<(), Box<dyn Error>> {
     // Said out loud, and as an absolute path. The default moved to a per-user
     // directory, and "which file am I looking at" must never be a question a
     // person has to answer by guessing where they happened to be standing.
+    //
+    // Canonical means `\\?\C:\…` on Windows, which is not a path anyone can use.
+    let shown = if cfg!(windows) {
+        std::path::absolute(&path)
+    } else {
+        std::fs::canonicalize(&path)
+    };
     println!(
         "データ: {}",
-        std::fs::canonicalize(&path)
-            .unwrap_or_else(|_| path.clone())
-            .display()
+        shown.unwrap_or_else(|_| path.clone()).display()
     );
 
     match open_access::check() {

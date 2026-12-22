@@ -76,6 +76,8 @@ solo のバックアップを fugantt に戻すと、ログインできるアカ
 
 ### Windows
 
+1人で使うなら、ダブルクリックするだけの [fugantt solo](#1人で使うなら-fugantt-solo) のほう。
+
 **① zip を置くだけ**
 
 1. [Releases](https://github.com/fu-foo/fugantt/releases) から `fugantt-windows-x86_64.zip`
@@ -233,7 +235,7 @@ oauth2-proxy なら `skip_auth_routes`）。前段は `Host` をブラウザが�
 - **共有フォルダに DB を置いて、各自の PC から開かない。** `FUGANTT_DB=\\server\share\fugantt.db` のような使い方は、
   上の問題に加えて、ネットワーク越しでは SQLite のロックが当てにならず、ファイルが壊れることがある
 - **更新は実行ファイルの差し替え。** マイグレーションは自動で走り、古い版に戻す手段はない。
-  データベースの形が変わる更新では、変える直前の中身を `fugantt-before-<版>-<日時>.db` としてデータベースの隣に自動で控える
+  データベースの形が変わる更新（と、1.4.4 以前の Windows 版で作ったデータを初めて開くとき）は、変える直前の中身を `fugantt-before-<版>-<日時>.db` としてデータベースの隣に自動で控える
   （コピーを作れなければ、何も変えずに止まる）。戻すときは、このファイルを全体の設定の「戻す」に渡す。控えは消さないので、要らなくなったら手で消す。
   `fugantt.db` の探し方は変わらないので、すでに置いて使っているならそのまま。
   動いている版は、左のメニューのいちばん下か `fugantt status` に出る
@@ -250,7 +252,7 @@ oauth2-proxy なら `skip_auth_routes`）。前段は `Host` をブラウザが�
 
 ## 開発する
 
-Rust（最新の stable）と topcoat-cli が要る。
+Rust（1.95 以上）と topcoat-cli が要る。
 
 ```sh
 cargo install topcoat-cli --version 0.5.0

@@ -4,6 +4,7 @@ version = "1.4.4"
 description = "A Gantt chart built around Japanese practice: plan against actual, counted in working days."
 readme = "../../README.md"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true

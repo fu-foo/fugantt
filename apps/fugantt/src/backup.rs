@@ -99,8 +99,7 @@ async fn replace_with(
     // Brought up to date, so a backup from an older version can still be put
     // back. This is the whole reason the file is opened rather than swapped in:
     // the copy has to match the schema the running code expects.
-    sqlx::migrate!()
-        .run(&source)
+    db::migrate(&source)
         .await
         .map_err(|error| bad_request(error.to_string()))?;
     source.close().await;

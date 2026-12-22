@@ -7,7 +7,7 @@ mod common;
 
 use std::path::Path;
 
-use common::solo::{json, start, status};
+use common::solo::{Solo, json, start, status};
 
 /// Hands one of the fixture's plans to an account of its own.
 async fn give_to_yamada(path: &Path) {
@@ -31,6 +31,48 @@ async fn give_to_yamada(path: &Path) {
     pool.close().await;
 }
 
+/// Makes it one from a Windows build up to 1.4.4, whose migrations had CRLF,
+/// and renames a plan so that it can be told from the first.
+async fn as_from_an_older_windows(path: &Path) {
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    for ours in sqlx::migrate!().iter() {
+        let sql = ours.sql.replace("\r\n", "\n").replace('\n', "\r\n");
+        let theirs = sqlx::migrate::Migration::new(
+            ours.version,
+            ours.description.clone(),
+            ours.migration_type,
+            sql.into(),
+            ours.no_tx,
+        );
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ?1 WHERE version = ?2")
+            .bind(theirs.checksum.to_vec())
+            .bind(ours.version)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE projects SET name = 'Windowsの計画' WHERE id = 'empty'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+}
+
+fn restore(app: &Solo, backup: &Path) {
+    let mut body = b"--edge\r\nContent-Disposition: form-data; name=\"backup\"; filename=\"b.db\"\r\nContent-Type: application/octet-stream\r\n\r\n".to_vec();
+    body.extend(std::fs::read(backup).unwrap());
+    body.extend(b"\r\n--edge--\r\n");
+    let answer = app.send_bytes(
+        "POST",
+        "/admin/restore",
+        &["Content-Type: multipart/form-data; boundary=edge"],
+        &body,
+    );
+    assert_eq!(status(&answer), 303, "{answer}");
+}
+
 #[test]
 fn everything_in_it_can_be_seen_and_changed() {
     let app = start("solo-restore", |_| {});
@@ -44,16 +86,7 @@ fn everything_in_it_can_be_seen_and_changed() {
         .unwrap()
         .block_on(give_to_yamada(&backup));
 
-    let mut body = b"--edge\r\nContent-Disposition: form-data; name=\"backup\"; filename=\"b.db\"\r\nContent-Type: application/octet-stream\r\n\r\n".to_vec();
-    body.extend(std::fs::read(&backup).unwrap());
-    body.extend(b"\r\n--edge--\r\n");
-    let answer = app.send_bytes(
-        "POST",
-        "/admin/restore",
-        &["Content-Type: multipart/form-data; boundary=edge"],
-        &body,
-    );
-    assert_eq!(status(&answer), 303, "{answer}");
+    restore(&app, &backup);
 
     let list = app.get("/");
     assert_eq!(status(&list), 200);
@@ -73,4 +106,10 @@ fn everything_in_it_can_be_seen_and_changed() {
         .filter_map(|it| it["name"].as_str())
         .collect();
     assert!(names.contains(&"山田花子"), "{names:?}");
+
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(as_from_an_older_windows(&backup));
+    restore(&app, &backup);
+    assert!(app.get("/").contains("Windowsの計画"));
 }

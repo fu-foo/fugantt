@@ -22,6 +22,14 @@ pub fn enter_path(key: &str) -> String {
     format!("{ENTER}?key={key}")
 }
 
+/// Whether a path answers with a file to keep rather than a page to show. A
+/// browser finds out from the answer; the window has to know before it goes.
+pub fn is_download(path: &str) -> bool {
+    path == "/admin/backup.db"
+        || (path.starts_with("/projects/")
+            && (path.ends_with("/export.xlsx") || path.ends_with("/export.json")))
+}
+
 pub(crate) struct Gate {
     pub key: String,
 }

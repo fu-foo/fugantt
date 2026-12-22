@@ -17,3 +17,6 @@
 
 # Fly.io に置くなら各自で書く。リポジトリでは持たない
 /fly.toml
+
+# Tauri がビルドのたびに書き出すスキーマ
+/apps/fugantt-solo/gen

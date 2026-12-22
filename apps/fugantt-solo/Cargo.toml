@@ -16,9 +16,11 @@ jiff.workspace = true
 rfd = { version = "0.18", default-features = false }
 # `custom-protocol` is how Tauri is told this is not its development server.
 tauri = { version = "2.13", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = "2.5"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+ureq = { version = "3.4", default-features = false }
 uuid = { version = "1", features = ["v4"] }
 
 [build-dependencies]

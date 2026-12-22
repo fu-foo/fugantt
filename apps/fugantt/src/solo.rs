@@ -30,6 +30,36 @@ pub fn is_download(path: &str) -> bool {
             && (path.ends_with("/export.xlsx") || path.ends_with("/export.json")))
 }
 
+/// What a room needs and one person does not: accounts, their passwords, who
+/// may open which plan, and the tokens other programs use. Not merely left off
+/// the menu — here they do not exist.
+fn is_closed(path: &str) -> bool {
+    let under = |root: &str| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+
+    if [
+        "/login",
+        "/register",
+        "/logout",
+        "/users",
+        "/me/password",
+        "/admin/password",
+        "/admin/tokens",
+    ]
+    .into_iter()
+    .any(under)
+    {
+        return true;
+    }
+
+    let mut parts = path.trim_start_matches('/').split('/');
+    parts.next() == Some("projects")
+        && parts.next().is_some()
+        && matches!(parts.next(), Some("members" | "tokens"))
+}
+
 pub(crate) struct Gate {
     pub key: String,
 }
@@ -63,6 +93,16 @@ impl Layer for Gate {
 
             if !carries(&parts.headers, &self.key) {
                 return Ok(refused(crate::i18n::from_headers(&parts.headers)));
+            }
+
+            if is_closed(parts.uri.path()) {
+                let l = crate::i18n::from_headers(&parts.headers);
+                return Ok(crate::notfound::page(
+                    l,
+                    StatusCode::NOT_FOUND,
+                    l.t("そのページはありません"),
+                    String::new(),
+                ));
             }
 
             next.run(cx, body).await

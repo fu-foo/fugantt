@@ -402,27 +402,38 @@ async fn me(cx: &Cx) -> Result {
 
     let l = crate::i18n::lang(cx).await;
     let rule = crate::app_settings::password_rule(cx).await.describe(l);
+    // One person has a language and a look, but no name to be told apart by
+    // and no password.
+    let solo = crate::mode::is_solo();
 
     view! {
         <div class="mx-auto w-full max-w-xl">
             <h1 class="text-2xl font-bold tracking-tight">(l.t("自分の設定"))</h1>
-            <p class="mt-1 text-sm text-slate-500">
-                (&l.about("ユーザー名（{}）とベース権限は管理者が決めます。", &user.email))
-            </p>
+            if !solo {
+                <p class="mt-1 text-sm text-slate-500">
+                    (&l.about("ユーザー名（{}）とベース権限は管理者が決めます。", &user.email))
+                </p>
+            }
 
             <section class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">(l.t("名前"))</h2>
-                <p class="mt-1 text-xs text-slate-500">
-                    (l.t("画面に出る名前です。変えると、担当者に入っている自分の名前も一緒に変わります。"))
-                </p>
+                if solo {
+                    <h2 class="text-lg font-semibold">(l.t("言語"))</h2>
+                } else {
+                    <h2 class="text-lg font-semibold">(l.t("名前"))</h2>
+                    <p class="mt-1 text-xs text-slate-500">
+                        (l.t("画面に出る名前です。変えると、担当者に入っている自分の名前も一緒に変わります。"))
+                    </p>
+                }
 
                 <form method="POST" action="/me/name" class="mt-4 flex flex-wrap items-end gap-3">
-                    <input
-                        name="name"
-                        value=(&user.display_name)
-                        required=""
-                        class="w-56 rounded-lg border border-slate-300 px-3 py-2"
-                    >
+                    if !solo {
+                        <input
+                            name="name"
+                            value=(&user.display_name)
+                            required=""
+                            class="w-56 rounded-lg border border-slate-300 px-3 py-2"
+                        >
+                    }
 
                     <div class="flex flex-col gap-1">
                         <label for="language" class="text-xs font-medium text-slate-500">(l.t("言語"))</label>
@@ -456,9 +467,11 @@ async fn me(cx: &Cx) -> Result {
 
             <section class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
                 <h2 class="text-lg font-semibold">(l.t("外観"))</h2>
-                <p class="mt-1 text-xs text-slate-500">
-                    (l.t("自分の画面にだけ効きます。ほかの人には見えません。"))
-                </p>
+                if !solo {
+                    <p class="mt-1 text-xs text-slate-500">
+                        (l.t("自分の画面にだけ効きます。ほかの人には見えません。"))
+                    </p>
+                }
 
                 <form method="POST" action="/me/look" class="mt-4 flex flex-col gap-4">
                     <div class="flex flex-col gap-1">
@@ -510,34 +523,36 @@ async fn me(cx: &Cx) -> Result {
                 </form>
             </section>
 
-            <section class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">(l.t("パスワード"))</h2>
+            if !solo {
+                <section class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+                    <h2 class="text-lg font-semibold">(l.t("パスワード"))</h2>
 
-                <form method="POST" action="/me/password" class="mt-4 flex flex-col gap-3">
-                    <label class="text-xs font-medium text-slate-500">(l.t("いまのパスワード"))</label>
-                    <input
-                        name="current"
-                        type="password"
-                        required=""
-                        class="rounded-lg border border-slate-300 px-3 py-2"
-                    >
+                    <form method="POST" action="/me/password" class="mt-4 flex flex-col gap-3">
+                        <label class="text-xs font-medium text-slate-500">(l.t("いまのパスワード"))</label>
+                        <input
+                            name="current"
+                            type="password"
+                            required=""
+                            class="rounded-lg border border-slate-300 px-3 py-2"
+                        >
 
-                    <label class="text-xs font-medium text-slate-500">(l.t("新しいパスワード"))</label>
-                    <input
-                        name="password"
-                        type="password"
-                        required=""
-                        class="rounded-lg border border-slate-300 px-3 py-2"
-                    >
-                    <p class="text-xs text-slate-500">(&rule)</p>
+                        <label class="text-xs font-medium text-slate-500">(l.t("新しいパスワード"))</label>
+                        <input
+                            name="password"
+                            type="password"
+                            required=""
+                            class="rounded-lg border border-slate-300 px-3 py-2"
+                        >
+                        <p class="text-xs text-slate-500">(&rule)</p>
 
-                    <button
-                        class="w-fit rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
-                    >
-                        (l.t("変更"))
-                    </button>
-                </form>
-            </section>
+                        <button
+                            class="w-fit rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
+                        >
+                            (l.t("変更"))
+                        </button>
+                    </form>
+                </section>
+            }
 
         </div>
     }
@@ -545,6 +560,8 @@ async fn me(cx: &Cx) -> Result {
 
 #[derive(Deserialize)]
 struct MyName {
+    /// Not sent by the one-person app, which has no use for one.
+    #[serde(default)]
     name: String,
     /// Empty means undecided, which follows the installation setting.
     language: Option<String>,
@@ -554,6 +571,23 @@ struct MyName {
 async fn set_my_name(cx: &Cx, Form(form): Form<MyName>) -> Result<SeeOther> {
     let l = crate::i18n::lang(cx).await;
     let user = require_user(cx).await?;
+    let language = match form.language.as_deref().unwrap_or("").trim() {
+        // A value we cannot read becomes "undecided". Falling back to the
+        // installation setting beats a broken value quietly changing the language.
+        value @ ("ja" | "en") => value,
+        _ => "",
+    };
+
+    if crate::mode::is_solo() {
+        sqlx::query("UPDATE users SET language = ?2 WHERE id = ?1")
+            .bind(&user.id)
+            .bind(language)
+            .execute(db::pool(cx))
+            .await?;
+
+        return Ok(see_other("/me"));
+    }
+
     let name = form.name.trim();
 
     if name.is_empty() {
@@ -565,13 +599,6 @@ async fn set_my_name(cx: &Cx, Form(form): Form<MyName>) -> Result<SeeOther> {
             bad_request(l.t("その名前は別の人が使っています。別の名前にしてください。")).into(),
         );
     }
-
-    let language = match form.language.as_deref().unwrap_or("").trim() {
-        // A value we cannot read becomes "undecided". Falling back to the
-        // installation setting beats a broken value quietly changing the language.
-        value @ ("ja" | "en") => value,
-        _ => "",
-    };
 
     sqlx::query("UPDATE users SET display_name = ?2, language = ?3 WHERE id = ?1")
         .bind(&user.id)

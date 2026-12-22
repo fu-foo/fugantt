@@ -64,7 +64,13 @@ async fn index(cx: &Cx) -> Result {
     view! {
         <div class="mx-auto w-full max-w-3xl">
             <h1 class="text-2xl font-bold tracking-tight">(l.t("全体の設定"))</h1>
-            <p class="mt-1 text-sm text-slate-500">(l.t("全員に有効です"))</p>
+            <p class="mt-1 text-sm text-slate-500">
+                if crate::mode::is_solo() {
+                    (l.t("すべてのプロジェクトに有効です"))
+                } else {
+                    (l.t("全員に有効です"))
+                }
+            </p>
 
             <form
                 method="POST"
@@ -92,7 +98,14 @@ async fn index(cx: &Cx) -> Result {
                         class="w-64 rounded-lg border border-slate-300 px-3 py-2"
                     >
                         for (value, label) in [
-                            ("auto", l.t("自動（ブラウザに合わせる）")),
+                            (
+                                "auto",
+                                if crate::mode::is_solo() {
+                                    l.t("自動（OSに合わせる）")
+                                } else {
+                                    l.t("自動（ブラウザに合わせる）")
+                                },
+                            ),
                             ("ja", l.t("日本語")),
                             ("en", "English"),
                         ] {
@@ -105,7 +118,11 @@ async fn index(cx: &Cx) -> Result {
                         }
                     </select>
                     <p class="text-xs text-slate-500">
-                        (l.t("既定の言語です。自分の設定が優先されます。「自動」はブラウザの言語に合わせます。"))
+                        if crate::mode::is_solo() {
+                            (l.t("既定の言語です。自分の設定が優先されます。「自動」は OS の言語に合わせます。"))
+                        } else {
+                            (l.t("既定の言語です。自分の設定が優先されます。「自動」はブラウザの言語に合わせます。"))
+                        }
                     </p>
                 </div>
 
@@ -134,164 +151,168 @@ async fn index(cx: &Cx) -> Result {
 
             // --- passwords --------------------------------------------------
 
-            <section id="password" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">(l.t("パスワードの決まり"))</h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    (l.t("新しく設定するときにだけ適用されます。"))
-                </p>
-
-                <form method="POST" action="/admin/password" class="mt-4 flex flex-col gap-6">
-                    <div class="flex flex-wrap items-end gap-6">
-                        <div class="flex flex-col gap-1">
-                            <label for="password-min" class="text-xs font-medium text-slate-500">
-                                (l.t("最低文字数"))
-                            </label>
-                            <input
-                                id="password-min"
-                                name="password_min"
-                                type="number"
-                                min="4"
-                                max="128"
-                                value=(rule.min.to_string())
-                                class="w-28 rounded-lg border border-slate-300 px-3 py-2"
-                            >
-                            <span class="text-xs text-slate-400">(l.t("バイトではなく文字で数えます"))</span>
-                        </div>
-
-                        <div class="flex flex-col gap-1">
-                            <span class="text-xs font-medium text-slate-500">(l.t("必ず入れる文字"))</span>
-                            <div class="flex flex-wrap items-center gap-4 py-2">
-                                for kind in app_settings::Kind::ALL {
-                                    <label class="flex items-center gap-1.5 text-sm">
-                                        <input
-                                            type="checkbox"
-                                            name=(&format!("kind_{}", kind.key()))
-                                            checked=(rule.kinds.contains(&kind).then_some("checked"))
-                                            class="size-4 rounded border-slate-300"
-                                        >
-                                        (kind.label(l))
-                                    </label>
-                                }
-                            </div>
-                            <span class="text-xs text-slate-400">
-                                (l.t("何もチェックしなければ指定なし。日本語は記号に数えます"))
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-col gap-1">
-                        <label for="password-banned" class="text-xs font-medium text-slate-500">
-                            (l.t("使わせない語"))
-                        </label>
-                        <textarea
-                            id="password-banned"
-                            name="password_banned"
-                            rows="6"
-                            class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
-                        >(&banned)</textarea>
-                        <p class="text-xs text-slate-500">
-                            (l.t("1行に1語。これを含むパスワードは使えません（大文字小文字は区別しません）。空欄なら検査しません。"))
-                        </p>
-                    </div>
-
-                    <p class="text-sm text-slate-600">
-                        (l.t("いまの決まり: "))<span class="font-medium">(&rule.describe(l))</span>
+            if !crate::mode::is_solo() {
+                <section id="password" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+                    <h2 class="text-lg font-semibold">(l.t("パスワードの決まり"))</h2>
+                    <p class="mt-1 text-sm text-slate-500">
+                        (l.t("新しく設定するときにだけ適用されます。"))
                     </p>
 
-                    <button
-                        class="self-start rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
-                    >
-                        (l.t("保存"))
-                    </button>
-                </form>
-            </section>
+                    <form method="POST" action="/admin/password" class="mt-4 flex flex-col gap-6">
+                        <div class="flex flex-wrap items-end gap-6">
+                            <div class="flex flex-col gap-1">
+                                <label for="password-min" class="text-xs font-medium text-slate-500">
+                                    (l.t("最低文字数"))
+                                </label>
+                                <input
+                                    id="password-min"
+                                    name="password_min"
+                                    type="number"
+                                    min="4"
+                                    max="128"
+                                    value=(rule.min.to_string())
+                                    class="w-28 rounded-lg border border-slate-300 px-3 py-2"
+                                >
+                                <span class="text-xs text-slate-400">(l.t("バイトではなく文字で数えます"))</span>
+                            </div>
+
+                            <div class="flex flex-col gap-1">
+                                <span class="text-xs font-medium text-slate-500">(l.t("必ず入れる文字"))</span>
+                                <div class="flex flex-wrap items-center gap-4 py-2">
+                                    for kind in app_settings::Kind::ALL {
+                                        <label class="flex items-center gap-1.5 text-sm">
+                                            <input
+                                                type="checkbox"
+                                                name=(&format!("kind_{}", kind.key()))
+                                                checked=(rule.kinds.contains(&kind).then_some("checked"))
+                                                class="size-4 rounded border-slate-300"
+                                            >
+                                            (kind.label(l))
+                                        </label>
+                                    }
+                                </div>
+                                <span class="text-xs text-slate-400">
+                                    (l.t("何もチェックしなければ指定なし。日本語は記号に数えます"))
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col gap-1">
+                            <label for="password-banned" class="text-xs font-medium text-slate-500">
+                                (l.t("使わせない語"))
+                            </label>
+                            <textarea
+                                id="password-banned"
+                                name="password_banned"
+                                rows="6"
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                            >(&banned)</textarea>
+                            <p class="text-xs text-slate-500">
+                                (l.t("1行に1語。これを含むパスワードは使えません（大文字小文字は区別しません）。空欄なら検査しません。"))
+                            </p>
+                        </div>
+
+                        <p class="text-sm text-slate-600">
+                            (l.t("いまの決まり: "))<span class="font-medium">(&rule.describe(l))</span>
+                        </p>
+
+                        <button
+                            class="self-start rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
+                        >
+                            (l.t("保存"))
+                        </button>
+                    </form>
+                </section>
+            }
 
             // --- installation-wide tokens -----------------------------------
 
-            <section id="tokens" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">(l.t("全プロジェクトの API トークン"))</h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    (l.t("すべてのプロジェクトを読める API トークンです。案件をまたいだ集計に使います。1つのプロジェクトだけでよいなら、そのプロジェクトの設定で発行してください。"))
-                </p>
+            if !crate::mode::is_solo() {
+                <section id="tokens" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+                    <h2 class="text-lg font-semibold">(l.t("全プロジェクトの API トークン"))</h2>
+                    <p class="mt-1 text-sm text-slate-500">
+                        (l.t("すべてのプロジェクトを読める API トークンです。案件をまたいだ集計に使います。1つのプロジェクトだけでよいなら、そのプロジェクトの設定で発行してください。"))
+                    </p>
 
-                if !issued.is_empty() {
-                    <div class="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
-                        <p class="text-sm font-medium text-blue-900">
-                            (l.t("いま作ったトークンです。この画面を離れると二度と出ません。"))
-                        </p>
-                        <code class="mt-2 block w-full break-all rounded-lg border border-blue-200 bg-white px-3 py-2 font-mono text-sm">
-                            (&issued)
-                        </code>
-                    </div>
-                }
+                    if !issued.is_empty() {
+                        <div class="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
+                            <p class="text-sm font-medium text-blue-900">
+                                (l.t("いま作ったトークンです。この画面を離れると二度と出ません。"))
+                            </p>
+                            <code class="mt-2 block w-full break-all rounded-lg border border-blue-200 bg-white px-3 py-2 font-mono text-sm">
+                                (&issued)
+                            </code>
+                        </div>
+                    }
 
-                <form method="POST" action="/admin/tokens" class="mt-4 flex flex-wrap items-end gap-3">
-                    <div class="flex flex-1 flex-col gap-1">
-                        <label for="wide-name" class="text-xs font-medium text-slate-500">
-                            (l.t("用途"))
-                        </label>
-                        <input
-                            id="wide-name"
-                            name="name"
-                            placeholder=(l.t("全案件の遅延を集める"))
-                            class="w-full rounded-lg border border-slate-300 px-3 py-2"
-                        >
-                    </div>
+                    <form method="POST" action="/admin/tokens" class="mt-4 flex flex-wrap items-end gap-3">
+                        <div class="flex flex-1 flex-col gap-1">
+                            <label for="wide-name" class="text-xs font-medium text-slate-500">
+                                (l.t("用途"))
+                            </label>
+                            <input
+                                id="wide-name"
+                                name="name"
+                                placeholder=(l.t("全案件の遅延を集める"))
+                                class="w-full rounded-lg border border-slate-300 px-3 py-2"
+                            >
+                        </div>
 
-                    <div class="flex flex-col gap-1">
-                        <label for="wide-role" class="text-xs font-medium text-slate-500">
-                            (l.t("権限"))
-                        </label>
-                        <select
-                            id="wide-role"
-                            name="role"
-                            class="rounded-lg border border-slate-300 px-3 py-2"
-                        >
-                            <option value="viewer">(l.t("読むだけ"))</option>
-                            <option value="editor">(l.t("読み書き"))</option>
-                        </select>
-                    </div>
+                        <div class="flex flex-col gap-1">
+                            <label for="wide-role" class="text-xs font-medium text-slate-500">
+                                (l.t("権限"))
+                            </label>
+                            <select
+                                id="wide-role"
+                                name="role"
+                                class="rounded-lg border border-slate-300 px-3 py-2"
+                            >
+                                <option value="viewer">(l.t("読むだけ"))</option>
+                                <option value="editor">(l.t("読み書き"))</option>
+                            </select>
+                        </div>
 
-                    <button class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500">
-                        (l.t("発行"))
-                    </button>
-                </form>
+                        <button class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500">
+                            (l.t("発行"))
+                        </button>
+                    </form>
 
-                if tokens.is_empty() {
-                    <p class="mt-6 text-sm text-slate-400">(l.t("まだありません。"))</p>
-                } else {
-                    <ul class="mt-6 divide-y divide-slate-100 border-t border-slate-100">
-                        for token in &tokens {
-                            <li class="flex items-center gap-4 py-2.5">
-                                <span class="text-sm">
-                                    if token.name.is_empty() { (l.t("（名前なし）")) } else { (&token.name) }
-                                </span>
-                                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-                                    if token.role == "editor" { (l.t("読み書き")) } else { (l.t("読むだけ")) }
-                                </span>
-                                <span class="text-xs text-slate-400">
-                                    match token.last_used {
-                                        Some(at) => (&format!("{} {}", l.t("最終利用"), l.day(at))),
-                                        None => (l.t("未使用")),
-                                    }
-                                </span>
+                    if tokens.is_empty() {
+                        <p class="mt-6 text-sm text-slate-400">(l.t("まだありません。"))</p>
+                    } else {
+                        <ul class="mt-6 divide-y divide-slate-100 border-t border-slate-100">
+                            for token in &tokens {
+                                <li class="flex items-center gap-4 py-2.5">
+                                    <span class="text-sm">
+                                        if token.name.is_empty() { (l.t("（名前なし）")) } else { (&token.name) }
+                                    </span>
+                                    <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+                                        if token.role == "editor" { (l.t("読み書き")) } else { (l.t("読むだけ")) }
+                                    </span>
+                                    <span class="text-xs text-slate-400">
+                                        match token.last_used {
+                                            Some(at) => (&format!("{} {}", l.t("最終利用"), l.day(at))),
+                                            None => (l.t("未使用")),
+                                        }
+                                    </span>
 
-                                <form method="POST" action="/admin/tokens/remove" class="ml-auto">
-                                    <input type="hidden" name="id" value=(&token.id)>
-                                    <button class="text-sm text-slate-400 hover:text-red-600">
-                                        (l.t("失効"))
-                                    </button>
-                                </form>
-                            </li>
-                        }
-                    </ul>
-                }
+                                    <form method="POST" action="/admin/tokens/remove" class="ml-auto">
+                                        <input type="hidden" name="id" value=(&token.id)>
+                                        <button class="text-sm text-slate-400 hover:text-red-600">
+                                            (l.t("失効"))
+                                        </button>
+                                    </form>
+                                </li>
+                            }
+                        </ul>
+                    }
 
-                <details class="mt-6">
-                    <summary class="cursor-pointer text-sm text-slate-500">(l.t("使い方"))</summary>
-                    <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 font-mono text-xs">(&usage)</pre>
-                </details>
-            </section>
+                    <details class="mt-6">
+                        <summary class="cursor-pointer text-sm text-slate-500">(l.t("使い方"))</summary>
+                        <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 font-mono text-xs">(&usage)</pre>
+                    </details>
+                </section>
+            }
 
             // --- default statuses -------------------------------------------
 
@@ -597,6 +618,14 @@ async fn index(cx: &Cx) -> Result {
                 <p class="mt-1 text-sm text-slate-500">
                     (l.t("現在のデータを1つのファイルに出力します。"))
                 </p>
+                // A backup from here holds one account with no password. Put into
+                // a shared fugantt it would lock everybody out, so the way that
+                // works is named where the other one is offered.
+                if crate::mode::is_solo() {
+                    <p class="mt-1 text-sm text-slate-500">
+                        (l.t("みんなで使う fugantt に移すときは、バックアップではなく、プロジェクトごとの「JSON で書き出す」を使ってください。バックアップを復元すると、ログインできるアカウントが無い状態になります。"))
+                    </p>
+                }
                 <p class="mt-1 text-xs text-slate-400">
                     (l.t("いま使っているファイル")) ": " (&database)
                 </p>
@@ -625,9 +654,11 @@ async fn index(cx: &Cx) -> Result {
                     <p class="text-sm text-red-900">
                         (l.t("現在のデータはすべて、選んだファイルの内容に置き換わります。復元前のデータは自動で控えます。"))
                     </p>
-                    <p class="text-sm font-medium text-red-900">
-                        (l.t("アカウントとパスワードも復元されます。再ログインが必要になる場合があります。"))
-                    </p>
+                    if !crate::mode::is_solo() {
+                        <p class="text-sm font-medium text-red-900">
+                            (l.t("アカウントとパスワードも復元されます。再ログインが必要になる場合があります。"))
+                        </p>
+                    }
                     <input
                         type="file"
                         name="backup"

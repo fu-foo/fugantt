@@ -233,6 +233,7 @@ pub async fn all_leaves(cx: &Cx) -> Result<Vec<domain::Leave>> {
 
 /// The names to show a row for, across every project this person can open.
 pub async fn assignees_everywhere(cx: &Cx, user_id: &str) -> Result<Vec<domain::Assignee>> {
+    let hide = crate::open_access::hide_shared();
     let rows = sqlx::query_as::<_, (String, String, String)>(&format!(
         "SELECT names.name,
                 COALESCE(assignees.color, '') AS color,
@@ -242,7 +243,7 @@ pub async fn assignees_everywhere(cx: &Cx, user_id: &str) -> Result<Vec<domain::
                     AS name
                FROM project_members
                JOIN users ON users.id = project_members.user_id
-              WHERE project_members.project_id IN ({MINE})
+              WHERE project_members.project_id IN ({MINE}){hide}
              UNION
              SELECT TRIM(assignee) FROM tasks
               WHERE project_id IN ({MINE}) AND TRIM(assignee) <> ''
@@ -1924,11 +1925,13 @@ pub async fn default_statuses(cx: &Cx) -> Result<Vec<domain::Status>> {
 /// a task — a plan that predates this list must not lose its assignments, and
 /// people outside the tool still appear on plans.
 pub async fn assignees(cx: &Cx, project_id: &str) -> Result<Vec<domain::Assignee>> {
+    let hide = crate::open_access::hide_shared();
     let rows = sqlx::query_as::<_, (String, String, String)>(
         // Who is on this plan is a fact about the project; what colour they are
         // is a fact about the company. One person in two colours is unreadable
         // the moment you look at several projects at once.
-        "SELECT names.name,
+        &format!(
+            "SELECT names.name,
                 COALESCE(assignees.color, '') AS color,
                 COALESCE(assignees.background, '') AS background
            FROM (
@@ -1936,7 +1939,7 @@ pub async fn assignees(cx: &Cx, project_id: &str) -> Result<Vec<domain::Assignee
                     AS name
                FROM project_members
                JOIN users ON users.id = project_members.user_id
-              WHERE project_members.project_id = ?1
+              WHERE project_members.project_id = ?1{hide}
              UNION
              SELECT TRIM(assignee) FROM tasks
               WHERE project_id = ?1 AND TRIM(assignee) <> ''
@@ -1947,7 +1950,8 @@ pub async fn assignees(cx: &Cx, project_id: &str) -> Result<Vec<domain::Assignee
            LEFT JOIN project_assignee_order AS ordered
                   ON ordered.project_id = ?1 AND ordered.name = names.name
           -- The order the plan was given, then anyone it has not placed yet.
-          ORDER BY ordered.position IS NULL, ordered.position, names.name",
+          ORDER BY ordered.position IS NULL, ordered.position, names.name"
+        ),
     )
     .bind(project_id)
     .fetch_all(db::pool(cx))
@@ -1969,22 +1973,23 @@ pub async fn assignees(cx: &Cx, project_id: &str) -> Result<Vec<domain::Assignee
 /// What comes back is the part of it belonging to people named on this plan:
 /// drawing another department's week helps nobody.
 pub async fn leaves(cx: &Cx, project_id: &str) -> Result<Vec<domain::Leave>> {
-    let rows = sqlx::query_as::<_, (String, String, String, String, String, String)>(
+    let hide = crate::open_access::hide_shared();
+    let rows = sqlx::query_as::<_, (String, String, String, String, String, String)>(&format!(
         "SELECT id, assignee, start_date, end_date, note, kind
            FROM leaves
           WHERE assignee IN (
              SELECT CASE WHEN users.display_name = '' THEN users.email ELSE users.display_name END
                FROM project_members
                JOIN users ON users.id = project_members.user_id
-              WHERE project_members.project_id = ?1
+              WHERE project_members.project_id = ?1{hide}
              UNION
              SELECT TRIM(assignee) FROM tasks
               WHERE project_id = ?1 AND TRIM(assignee) <> ''
              UNION
              SELECT name FROM project_assignees WHERE project_id = ?1
           )
-          ORDER BY start_date, assignee",
-    )
+          ORDER BY start_date, assignee"
+    ))
     .bind(project_id)
     .fetch_all(db::pool(cx))
     .await?;

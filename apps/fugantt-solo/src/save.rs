@@ -6,13 +6,16 @@
 //! refuses to go to an export's address, and this fetches it instead.
 
 use std::{
+    future::Future,
     io::{self, Write},
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
 };
 
 use tauri::{AppHandle, Manager, Url};
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 /// The largest thing there is to save is the whole database.
 const LARGEST: u64 = 1024 * 1024 * 1024;
@@ -35,11 +38,16 @@ pub fn offer(app: &AppHandle, url: Url, key: String) {
     std::thread::spawn(move || {
         if let Err(message) = ask(&app, &url, &key) {
             crate::log::line(&message);
-            app.dialog()
-                .message(message)
-                .title(crate::NAME)
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
+            shown(&app, move |app| {
+                let mut dialog = rfd::AsyncMessageDialog::new()
+                    .set_level(rfd::MessageLevel::Error)
+                    .set_title(crate::NAME)
+                    .set_description(message);
+                if let Some(window) = app.get_webview_window(crate::WINDOW) {
+                    dialog = dialog.set_parent(&window);
+                }
+                dialog.show()
+            });
         }
         BUSY.store(false, Ordering::Release);
     });
@@ -48,24 +56,42 @@ pub fn offer(app: &AppHandle, url: Url, key: String) {
 fn ask(app: &AppHandle, url: &Url, key: &str) -> Result<(), String> {
     let file = fetch(url.as_str(), key)?;
 
-    let mut dialog = app.dialog().file().set_file_name(&file.name);
-    if let Some((_, kind)) = file.name.rsplit_once('.') {
-        dialog = dialog.add_filter(kind.to_uppercase(), &[kind]);
-    }
-    if let Some(window) = app.get_webview_window(crate::WINDOW) {
-        dialog = dialog.set_parent(&window);
-    }
+    let name = file.name.clone();
+    let chosen = shown(app, move |app| {
+        let mut dialog = rfd::AsyncFileDialog::new().set_file_name(&name);
+        if let Some((_, kind)) = name.rsplit_once('.') {
+            dialog = dialog.add_filter(kind.to_uppercase(), &[kind]);
+        }
+        if let Some(window) = app.get_webview_window(crate::WINDOW) {
+            dialog = dialog.set_parent(&window);
+        }
+        dialog.save_file()
+    });
 
     // Closed without choosing is an answer too.
-    let Some(chosen) = dialog.blocking_save_file() else {
+    let Some(chosen) = chosen.flatten() else {
         return Ok(());
     };
-    let path = chosen
-        .into_path()
-        .map_err(|error| format!("保存できませんでした。\n\n{error}"))?;
+    let path = chosen.path();
 
-    write(&path, &file.bytes)
+    write(path, &file.bytes)
         .map_err(|error| format!("保存できませんでした。\n\n{}\n\n{error}", path.display()))
+}
+
+/// Puts a dialog up from the window's own thread, where the system wants it
+/// made, and waits for the answer on this one, so the window goes on drawing.
+fn shown<T, F>(app: &AppHandle, make: impl FnOnce(&AppHandle) -> F + Send + 'static) -> Option<T>
+where
+    F: Future<Output = T> + Send + 'static,
+{
+    let (made, dialog) = mpsc::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = made.send(make(&handle));
+    })
+    .ok()?;
+
+    Some(tauri::async_runtime::block_on(dialog.recv().ok()?))
 }
 
 fn fetch(url: &str, key: &str) -> Result<Export, String> {

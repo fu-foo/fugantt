@@ -83,6 +83,21 @@ pub async fn ensure_shared_user(cx: &Cx) -> Result<()> {
     .execute(db::pool(cx))
     .await?;
 
+    // A backup brings this account as it was on the server it came from, where
+    // somebody may well have shut it out. Here it is the only person there is:
+    // shut out, they could not even reach the screen that restores another.
+    if crate::mode::is_solo() {
+        for whole in [
+            "UPDATE users SET base_role = 'admin' WHERE id = ?1 AND base_role <> 'admin'",
+            "UPDATE project_members SET role = 'owner' WHERE user_id = ?1 AND role <> 'owner'",
+        ] {
+            sqlx::query(whole)
+                .bind(SHARED_ID)
+                .execute(db::pool(cx))
+                .await?;
+        }
+    }
+
     Ok(())
 }
 

@@ -1364,7 +1364,7 @@ class Grid {
       const sets = this.data.filter_sets.filter((set) => set.shared === shared);
       if (sets.length === 0) return;
 
-      menu.append(element("div", "fg-menu-label", label));
+      if (label) menu.append(element("div", "fg-menu-label", label));
 
       for (const set of sets) {
         const row = element("div", "fg-sets-row");
@@ -1396,8 +1396,10 @@ class Grid {
       }
     };
 
-    section(t("みんなの"), true);
-    section(t("自分の"), false);
+    // With nobody else there is one list, and nobody to share it with.
+    const alone = this.root.dataset["alone"] === "1";
+    section(alone ? "" : t("みんなの"), true);
+    section(alone ? "" : t("自分の"), false);
 
     if (this.data.filter_sets.length > 0) menu.append(element("div", "fg-menu-rule"));
 
@@ -1438,7 +1440,7 @@ class Grid {
     });
 
     menu.append(name);
-    if (this.data.can_edit) menu.append(mine);
+    if (this.data.can_edit && !alone) menu.append(mine);
     menu.append(save);
     document.body.append(menu);
 

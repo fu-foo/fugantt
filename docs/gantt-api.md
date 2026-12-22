@@ -39,6 +39,7 @@ fu-gantt-web  = { git = "https://github.com/fu-foo/fugantt", tag = "v1.4.4" }
 | `data-api` | | API の基点。無ければ `/api/projects/{data-project}` |
 | `data-query` | | グリッドが送るすべてのリクエストに付けるクエリー（`?` は付けずに書く）。グリッドは中身を解釈しない。無ければ何も付けない |
 | `data-row-link` | | 行から外のページに飛ぶリンクの雛形。`{id}` が行の id に置き換わる。`/` で始まるか `http(s)://` で始まるものだけ。無ければリンクを出さない |
+| `data-alone` | | `1` なら、使うのは1人だけ。絞り込みの保存から「みんなで使う」と見出しを外す |
 | `data-filter-count` | | 絞り込み件数を書く要素の CSS セレクター。無ければ `#fugantt-filter-count`。要素が無ければ何も書かない |
 
 要素には高さが要る（グリッドは親の高さいっぱいに広がる）。

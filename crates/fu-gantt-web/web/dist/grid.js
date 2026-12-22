@@ -774,7 +774,7 @@
       const section = (label, shared) => {
         const sets = this.data.filter_sets.filter((set) => set.shared === shared);
         if (sets.length === 0) return;
-        menu.append(element("div", "fg-menu-label", label));
+        if (label) menu.append(element("div", "fg-menu-label", label));
         for (const set of sets) {
           const row = element("div", "fg-sets-row");
           const use = element("button", "fg-menu-item", set.name);
@@ -800,8 +800,9 @@
           menu.append(row);
         }
       };
-      section(t("\u307F\u3093\u306A\u306E"), true);
-      section(t("\u81EA\u5206\u306E"), false);
+      const alone = this.root.dataset["alone"] === "1";
+      section(alone ? "" : t("\u307F\u3093\u306A\u306E"), true);
+      section(alone ? "" : t("\u81EA\u5206\u306E"), false);
       if (this.data.filter_sets.length > 0) menu.append(element("div", "fg-menu-rule"));
       const name = element("input", "fg-sets-name");
       name.type = "text";
@@ -833,7 +834,7 @@
         if (event.key === "Enter") save.click();
       });
       menu.append(name);
-      if (this.data.can_edit) menu.append(mine);
+      if (this.data.can_edit && !alone) menu.append(mine);
       menu.append(save);
       document.body.append(menu);
       const placed = menu.getBoundingClientRect();

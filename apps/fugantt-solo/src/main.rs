@@ -105,23 +105,23 @@ fn open(app: &AppHandle) -> Result<(), String> {
     app.manage::<Server>(Mutex::new(Some(running)));
 
     let first = Url::parse(&first).map_err(|error| error.to_string())?;
-    let (going, sent) = (app.clone(), app.clone());
-    let key_for_sent = key.clone();
+    let (going, asked, sent) = (app.clone(), app.clone(), app.clone());
+    let (key_for_asked, key_for_sent) = (key.clone(), key.clone());
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(first))
         .title(NAME)
         .inner_size(1280.0, 800.0)
         .zoom_hotkeys_enabled(true)
+        // Tauri's own takes the drop away from the page, and with it dropping a
+        // file onto the import and restore fields.
+        .disable_drag_drop_handler()
         .data_directory(dir.join("webview"))
         .on_navigation(move |url| {
-            if !stays(url, port) {
-                outside(url);
-                return false;
+            match leads(url, port) {
+                Way::Here => return true,
+                Way::Save => save::offer(&going, url.clone(), key.clone()),
+                Way::Outside => outside(url),
             }
-            if fugantt::solo::is_download(url.path()) {
-                save::offer(&going, url.clone(), key.clone());
-                return false;
-            }
-            true
+            false
         })
         // Nothing should get this far; if a new kind of export does, it is
         // still saved rather than lost.
@@ -133,14 +133,46 @@ fn open(app: &AppHandle) -> Result<(), String> {
             }
             false
         })
+        // Ctrl+click and its like. There is one window, so that is where our
+        // own pages open.
         .on_new_window(move |url, _| {
-            outside(&url);
+            match leads(&url, port) {
+                Way::Here => {
+                    // Not from inside the web view's own event.
+                    let app = asked.clone();
+                    std::thread::spawn(move || {
+                        if let Some(window) = app.get_webview_window(WINDOW) {
+                            let _ = window.navigate(url);
+                        }
+                    });
+                }
+                Way::Save => save::offer(&asked, url, key_for_asked.clone()),
+                Way::Outside => outside(&url),
+            }
             NewWindowResponse::Deny
         })
         .build()
         .map_err(|error| format!("窓を開けませんでした。\n\n{error}"))?;
 
     Ok(())
+}
+
+/// What following a link comes to.
+#[derive(Debug, PartialEq, Eq)]
+enum Way {
+    Here,
+    Save,
+    Outside,
+}
+
+fn leads(url: &Url, port: u16) -> Way {
+    if !stays(url, port) {
+        Way::Outside
+    } else if fugantt::solo::is_download(url.path()) {
+        Way::Save
+    } else {
+        Way::Here
+    }
 }
 
 /// Whether an address is a page of this app.
@@ -196,6 +228,21 @@ mod tests {
             .unwrap();
 
         assert_eq!(theirs.trim_matches('"'), env!("CARGO_PKG_VERSION"));
+    }
+
+    /// Ctrl+click asks for a new window. On a page of ours that must not end in
+    /// the person's browser, which has no key and gets a refusal.
+    #[test]
+    fn every_address_has_one_place_to_go() {
+        let leads = |url: &str| leads(&Url::parse(url).unwrap(), 18610);
+
+        assert_eq!(leads("http://127.0.0.1:18610/projects/x"), Way::Here);
+        assert_eq!(
+            leads("http://127.0.0.1:18610/projects/x/export.json?settings=1"),
+            Way::Save
+        );
+        assert_eq!(leads("http://127.0.0.1:18610/admin/backup.db"), Way::Save);
+        assert_eq!(leads("https://example.com/admin/backup.db"), Way::Outside);
     }
 
     #[test]

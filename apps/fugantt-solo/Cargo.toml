@@ -1,6 +1,6 @@
 [package]
 name = "fugantt-solo"
-version = "1.4.4"
+version = "1.5.0"
 description = "fugantt for one person: the same plan, in a window of its own."
 edition.workspace = true
 rust-version.workspace = true

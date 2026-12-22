@@ -1,0 +1,171 @@
+//! fugantt for one person: the same plan, in a window of its own.
+//!
+//! Everything on the screen is `fugantt`'s. What is here is the window, and
+//! what a window has to do that a browser did.
+
+// Without this, Windows opens a black console beside the window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod log;
+mod place;
+mod port;
+mod server;
+
+use std::sync::Mutex;
+
+use tauri::{
+    AppHandle, Manager, RunEvent, Url, WebviewUrl,
+    webview::{NewWindowResponse, WebviewWindowBuilder},
+};
+
+const NAME: &str = "fugantt solo";
+const WINDOW: &str = "main";
+
+/// Taken out when the app closes, because stopping uses it up.
+type Server = Mutex<Option<server::Running>>;
+
+fn main() {
+    if tauri::webview_version().is_err() {
+        complain(
+            "画面を出す部品（Microsoft Edge WebView2）が入っていません。\n\
+             次のページから入れて、もう一度開いてください。\n\n\
+             https://developer.microsoft.com/microsoft-edge/webview2/",
+        );
+        let _ = tauri_plugin_opener::open_url(
+            "https://developer.microsoft.com/microsoft-edge/webview2/",
+            None::<&str>,
+        );
+        return;
+    }
+
+    let app = tauri::Builder::default()
+        // First, so a second start hands over to the first one here, before
+        // anything below has touched the database.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window(WINDOW) {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .setup(|app| {
+            if let Err(message) = open(app.handle()) {
+                log::line(&message);
+                complain(&message);
+                std::process::exit(1);
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+
+    let app = match app {
+        Ok(app) => app,
+        Err(error) => {
+            complain(&format!("起動できませんでした。\n\n{error}"));
+            std::process::exit(1);
+        }
+    };
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            let running = app
+                .state::<Server>()
+                .lock()
+                .ok()
+                .and_then(|mut held| held.take());
+            if let Some(running) = running
+                && !running.stop()
+            {
+                log::line("期限までに終わらない処理を残して閉じました");
+            }
+        }
+    });
+}
+
+/// Starts the server and shows its first page.
+fn open(app: &AppHandle) -> Result<(), String> {
+    let dir = place::data_dir().ok_or("データを置く場所が分かりませんでした。")?;
+    std::fs::create_dir_all(&dir).map_err(|error| {
+        format!(
+            "データを置く場所を作れませんでした。\n\n{}\n\n{error}",
+            dir.display()
+        )
+    })?;
+    log::open(&dir);
+    log::line(concat!("fugantt solo ", env!("CARGO_PKG_VERSION")));
+
+    let running = server::start(&dir)?;
+    let port = running.port;
+    let first = format!(
+        "http://127.0.0.1:{port}{}",
+        fugantt::solo::enter_path(&running.key)
+    );
+    app.manage::<Server>(Mutex::new(Some(running)));
+
+    let first = Url::parse(&first).map_err(|error| error.to_string())?;
+    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(first))
+        .title(NAME)
+        .inner_size(1280.0, 800.0)
+        .zoom_hotkeys_enabled(true)
+        .data_directory(dir.join("webview"))
+        .on_navigation(move |url| {
+            let ours = stays(url, port);
+            if !ours {
+                outside(url);
+            }
+            ours
+        })
+        .on_new_window(move |url, _| {
+            outside(&url);
+            NewWindowResponse::Deny
+        })
+        .build()
+        .map_err(|error| format!("窓を開けませんでした。\n\n{error}"))?;
+
+    Ok(())
+}
+
+/// Whether an address is a page of this app.
+fn stays(url: &Url, port: u16) -> bool {
+    url.as_str() == "about:blank"
+        || (url.scheme() == "http"
+            && url.host_str() == Some("127.0.0.1")
+            && url.port() == Some(port))
+}
+
+/// Hands a link to the person's own browser. Anything that is not a web page
+/// goes nowhere.
+fn outside(url: &Url) {
+    if matches!(url.scheme(), "http" | "https")
+        && let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+    {
+        log::line(&format!("リンクを開けませんでした: {error}"));
+    }
+}
+
+/// Says what went wrong where there is no window to say it in.
+fn complain(message: &str) {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title(NAME)
+        .set_description(message)
+        .show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_our_own_pages_stay_in_the_window() {
+        let stays = |url: &str| stays(&Url::parse(url).unwrap(), 18610);
+
+        assert!(stays("http://127.0.0.1:18610/projects/x"));
+        assert!(stays("about:blank"));
+        assert!(!stays("http://127.0.0.1:18611/"));
+        assert!(!stays("https://127.0.0.1:18610/"));
+        assert!(!stays("http://127.0.0.1:18610@example.com/"));
+        assert!(!stays("http://example.com:18610/"));
+        assert!(!stays("file:///etc/passwd"));
+    }
+}

@@ -189,6 +189,24 @@ There is no LDAP, SAML or OIDC. Put a reverse proxy in front and authenticate th
 `FUGANTT_NO_AUTH=yes-everyone-on-this-network-can-edit`.
 **Everyone who can reach that URL can read and edit every project.** A banner stays on screen while it is on.
 
+### fugantt solo
+
+The Windows app for one person. The screens and features are fugantt's; only this differs.
+
+| | |
+| --- | --- |
+| Not there | Sign-in, users, members, passwords, the API and its tokens, serving a LAN, the commands above |
+| Data | `%LOCALAPPDATA%\fugantt-solo\fugantt.db`, with the log (`fugantt-solo.log`) beside it |
+| Settings | `fugantt.ini` and environment variables are not read. Everything is set on screen |
+| Exports | A "Save as" dialog asks where |
+| Change history | Does not say who |
+
+- Inside, fugantt's server runs on `127.0.0.1`. **It answers only its own window, which holds a key made at every start**;
+  a browser or another program gets 403
+- It takes the first free port from 18610 and keeps using it (`port.txt`). Column widths and folded rows are remembered
+  per port, so they reset if it changes. The plan is not affected
+- One window at a time: starting it again brings the open one to the front
+
 ## Defences
 
 - **Changes are accepted only from fugantt's own pages.** A change sent from another port on the same machine, or a

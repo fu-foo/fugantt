@@ -35,7 +35,37 @@
 
 ## 入れる
 
-[Releases](https://github.com/fu-foo/fugantt/releases) に4つ。中身は実行ファイル1つで、ほかにインストールするものは無い。
+使い方で2つに分かれる。画面と機能は同じもの。
+
+| | |
+| --- | --- |
+| **1人で使う** → [fugantt solo](#1人で使うなら-fugantt-solo) | Windows のアプリ。開けばすぐ計画表が出る。ログインもブラウザも要らない |
+| **みんなで使う** → fugantt（この下から） | サーバー1つに、それぞれのブラウザから入る。Mac と Linux で使うときもこちら |
+
+あとから solo の計画を fugantt に移せる。
+
+### 1人で使うなら fugantt solo
+
+1. [Releases](https://github.com/fu-foo/fugantt/releases) から `fugantt-solo-windows-x86_64.zip`
+2. 展開して、好きな場所に置く
+3. `fugantt-solo.exe` をダブルクリック
+
+- 初回だけ「**WindowsによってPCが保護されました**」と出る。署名を買っていないため。
+  「詳細情報」→「実行」で進む
+- 画面を出すのに Microsoft Edge WebView2 を使う。Windows 11 には初めから入っている。
+  無ければ、起動したときに入れ方を案内する
+- データは `%LOCALAPPDATA%\fugantt-solo\fugantt.db`。fugantt とは別の場所なので、両方入れても混ざらない
+- 更新は exe の差し替え。データはそのまま残る。Scoop なら `scoop install fugantt-solo` で入れて
+  `scoop update fugantt-solo` で更新する（bucket の足し方は[下](#windows)と同じ）
+- ログイン、ほかの人との共有、API は無い（[違いの一覧](docs/reference.md#fugantt-solo)）
+
+**みんなで使う fugantt に移すとき**は、プロジェクトごとに「JSON で書き出す（タスク＋設定）」で書き出し、
+fugantt の側で取り込む。変更履歴は移らない。バックアップは使わない。
+solo のバックアップを fugantt に戻すと、ログインできるアカウントが無くなる。
+
+### みんなで使うなら fugantt
+
+[Releases](https://github.com/fu-foo/fugantt/releases) に、solo のほかに4つ。中身は実行ファイル1つで、ほかにインストールするものは無い。
 
 | | |
 | --- | --- |
@@ -230,10 +260,14 @@ cargo install topcoat-cli --version 0.5.0
 cd apps/fugantt
 cargo-topcoat dev                    # http://127.0.0.1:1861。保存すると作り直す
 cargo build --release -p fugantt     # 配布用の実行ファイル1本（静的ファイルも中に入る）
+cargo run -p fugantt-solo            # 1人用の窓
 ```
 
 > `cargo topcoat dev` ではなく `cargo-topcoat dev`。topcoat-cli 0.5.0 は
 > cargo のサブコマンドとして呼ばれると引数を読めない。`cargo run -p fugantt` でも動く。
+
+`fugantt-solo` は Mac でも開けるが、確認を求める操作（削除、取り込み、復元）は動かない。
+配っているのは Windows 版だけなので、その確認は Windows でする。
 
 グリッドの画面（TypeScript）を直したら、`crates/fu-gantt-web/web` で `npm run build` して
 `dist/` ごとコミットする。
@@ -243,6 +277,7 @@ cargo build --release -p fugantt     # 配布用の実行ファイル1本（静�
 | 場所 | 中身 |
 |---|---|
 | `apps/fugantt` | fugantt 本体。DB・認証・ページ・API |
+| `apps/fugantt-solo` | 1人用の窓。画面も機能も `apps/fugantt` をそのまま動かす |
 | `crates/fu-calendar` | 日本の祝日の計算。依存なし |
 | `crates/fu-gantt-core` | ガントの計算と、グリッドとやり取りする JSON の型 |
 | `crates/fu-gantt-web` | グリッドの画面（`grid.ts`）とそのビルド結果 |

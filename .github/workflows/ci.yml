@@ -24,8 +24,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --workspace --exclude fugantt-solo --all-targets -- -D warnings
+      - run: cargo test --workspace --exclude fugantt-solo
       # The calendar promises to stand on nothing, and to meet either date
       # library when asked. Both are easy to break without noticing.
       - run: cargo test -p fu-calendar --all-features
@@ -43,3 +43,20 @@ jobs:
       - run: npm run typecheck && npm run test:unit && npm run build
         working-directory: crates/fu-gantt-web/web
       - run: git diff --exit-code crates/fu-gantt-web/web/dist
+
+  # The desktop app, on the one system it is made for. Not in the job above: on
+  # Linux it would want WebKitGTK, for a build nobody ships.
+  solo:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup update stable && rustup component add clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: cargo clippy -p fugantt-solo --all-targets -- -D warnings
+      - run: cargo test -p fugantt-solo
+      - run: cargo test -p fugantt --test solo

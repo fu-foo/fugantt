@@ -97,6 +97,49 @@ jobs:
             *.tar.gz
             *.zip
 
+  # The app for one person. A job of its own rather than a row above: it is
+  # another package, for one system, and its failure should not hide theirs.
+  solo:
+    needs: announce
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: windows-latest
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      NAME: fugantt-solo-windows-x86_64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup update stable && rustup target add $env:TARGET
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: solo-x86_64-pc-windows-msvc
+
+      - name: Build
+        run: cargo build --release --locked -p fugantt-solo --target $env:TARGET
+
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Path out/$env:NAME | Out-Null
+          Copy-Item target/$env:TARGET/release/fugantt-solo.exe out/$env:NAME/
+          Copy-Item LICENSE,NOTICE,README.md,README.en.md out/$env:NAME/
+          Compress-Archive -Path out/$env:NAME -DestinationPath "$env:NAME.zip"
+
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: fugantt-solo-windows-x86_64.zip
+
+      # A run started by hand has no release to attach to, and this build is
+      # the one that has to be tried on a real machine first.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: fugantt-solo-windows-x86_64
+          path: fugantt-solo-windows-x86_64.zip
+
   # Built from source in the image rather than copying the binary above: the
   # Dockerfile in the repository is the one people read, and an image that is
   # made some other way is a second thing to keep true.

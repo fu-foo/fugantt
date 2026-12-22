@@ -20,9 +20,11 @@ const CONFIRMATION: &str = "yes-everyone-on-this-network-can-edit";
 pub const SHARED_EMAIL: &str = "共有アカウント";
 const SHARED_ID: &str = "shared-account";
 
-/// Whether the server was started without authentication.
+/// Whether everyone is the same person: a server started without
+/// authentication, or the one-person app, where that is simply true.
 pub fn enabled() -> bool {
-    std::env::var("FUGANTT_NO_AUTH").is_ok_and(|value| value == CONFIRMATION)
+    crate::mode::is_solo()
+        || std::env::var("FUGANTT_NO_AUTH").is_ok_and(|value| value == CONFIRMATION)
 }
 
 /// Complains loudly, and refuses the combinations that would be reckless.
@@ -90,6 +92,17 @@ pub async fn ensure_shared_user(cx: &Cx) -> Result<()> {
 /// the account cannot be signed into even if authentication is turned back on.
 pub async fn shared_user(cx: &Cx) -> Result<crate::auth::User> {
     ensure_shared_user(cx).await?;
+
+    // One person does have preferences, and they are kept where anybody's are.
+    if crate::mode::is_solo() {
+        return Ok(sqlx::query_as::<_, crate::auth::User>(
+            "SELECT id, email, display_name, base_role, language, theme, custom_css
+               FROM users WHERE id = ?1",
+        )
+        .bind(SHARED_ID)
+        .fetch_one(db::pool(cx))
+        .await?);
+    }
 
     Ok(crate::auth::User {
         id: SHARED_ID.to_owned(),

@@ -10,7 +10,7 @@ use std::{
 
 use fugantt::{Mode, solo};
 
-use super::{scratch, send};
+use super::{scratch, send_bytes};
 
 pub const KEY: &str = "0123456789abcdef0123456789abcdef";
 
@@ -48,15 +48,19 @@ pub fn start(name: &str, prepare: impl FnOnce(&Path)) -> Solo {
 impl Solo {
     /// A request from the window: it carries the cookie.
     pub fn send(&self, method: &str, path: &str, headers: &[&str], body: &str) -> String {
+        self.send_bytes(method, path, headers, body.as_bytes())
+    }
+
+    pub fn send_bytes(&self, method: &str, path: &str, headers: &[&str], body: &[u8]) -> String {
         let cookie = format!("Cookie: {}={KEY}", solo::COOKIE);
-        let mut all = vec![cookie.as_str()];
+        let mut all = vec![cookie.as_str(), "Accept-Language: ja"];
         all.extend_from_slice(headers);
-        send(self.port, method, path, &all, body)
+        send_bytes(self.port, method, path, &all, body)
     }
 
     /// A request from anything else.
     pub fn send_bare(&self, method: &str, path: &str, headers: &[&str]) -> String {
-        send(self.port, method, path, headers, "")
+        send_bytes(self.port, method, path, headers, b"")
     }
 
     pub fn get(&self, path: &str) -> String {
@@ -81,6 +85,13 @@ impl Solo {
         let answer = self.form("/projects", &format!("name={name}"));
         header(&answer, "location").unwrap_or_else(|| panic!("{answer}"))
     }
+}
+
+/// The JSON in an answer.
+pub fn json(answer: &str) -> serde_json::Value {
+    assert_eq!(status(answer), 200, "{answer}");
+    let body = answer.split_once("\r\n\r\n").unwrap().1;
+    serde_json::from_str(body).unwrap_or_else(|error| panic!("{error}: {body}"))
 }
 
 pub fn status(answer: &str) -> u16 {

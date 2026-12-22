@@ -49,7 +49,6 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Err(message) = open(app.handle()) {
                 log::line(&message);
@@ -174,6 +173,19 @@ fn complain(message: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It replaces `window.confirm` with one that answers later. The pages ask
+    /// and act on the answer in the same breath, so every "delete this?" would
+    /// be a yes: a project was deleted unasked before this was written down.
+    #[test]
+    fn nothing_here_answers_for_the_person() {
+        let ours = include_str!("../Cargo.toml");
+        assert!(
+            !ours
+                .lines()
+                .any(|line| line.starts_with("tauri-plugin-dialog"))
+        );
+    }
 
     #[test]
     fn only_our_own_pages_stay_in_the_window() {

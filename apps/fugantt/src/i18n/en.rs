@@ -250,6 +250,9 @@ pub fn of(ja: &str) -> Option<&'static str> {
 
         // --- settings and administration -----------------------------------
         "アプリの名前（左上に出ます）" => "The name of this app (shown top left)",
+        "既定の言語です。自分の設定が優先されます。「自動」は OS の言語に合わせます。" => {
+            "The default language. Your own setting wins over it. “Automatic” follows the system's."
+        }
         "既定の言語です。自分の設定が優先されます。「自動」はブラウザの言語に合わせます。" => {
             "The default language. A person's own setting takes priority. \"Automatic\" follows their browser."
         }
@@ -425,6 +428,16 @@ pub fn of(ja: &str) -> Option<&'static str> {
             "Dates take 5, 805, 0805, 20260805, 8/5 or 2026-08-05."
         }
         "全員に有効です" => "Applies to everybody",
+        "すべてのプロジェクトに有効です" => "Applies to every project",
+        "タスクに入っている名前が並びます。ここに足した名前も選べます。色は「全体の設定」で決めます。" => {
+            "The names already on tasks. Names added here can be chosen too. Colours are set under Installation settings."
+        }
+        "タスク・履歴・設定もすべて消えます。元に戻せません。" => {
+            "Its tasks, history and settings all go with it. This cannot be undone."
+        }
+        "みんなで使う fugantt に移すときは、バックアップではなく、プロジェクトごとの「JSON で書き出す」を使ってください。バックアップを復元すると、ログインできるアカウントが無い状態になります。" => {
+            "To move to a fugantt you share with others, use “Export as JSON” in each project rather than a backup. Restoring this backup there would leave no account anyone can sign in with."
+        }
         "元号" => "Japanese eras",
         "パスワードの決まり" => "Password rule",
         "バイトではなく文字で数えます" => "Counted in characters, not bytes",

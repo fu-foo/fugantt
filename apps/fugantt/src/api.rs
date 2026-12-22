@@ -1674,19 +1674,18 @@ async fn set_leaves(cx: &Cx, Json(form): Json<LeaveList>) -> Result<Json<Mutatio
     // edited was the part belonging to people on this plan, so that is the only
     // part this save may delete. Nobody else's week is collateral.
     // Read before it goes, so what changed can be put on the record below.
+    let scope = leave_scope();
     let before: Vec<LeaveRow> = sqlx::query_as(&format!(
-        "SELECT assignee, start_date, end_date, note, kind FROM leaves WHERE assignee IN ({LEAVE_SCOPE})"
+        "SELECT assignee, start_date, end_date, note, kind FROM leaves WHERE assignee IN ({scope})"
     ))
     .bind(&project_id)
     .fetch_all(&mut *tx)
     .await?;
 
-    sqlx::query(&format!(
-        "DELETE FROM leaves WHERE assignee IN ({LEAVE_SCOPE})"
-    ))
-    .bind(&project_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query(&format!("DELETE FROM leaves WHERE assignee IN ({scope})"))
+        .bind(&project_id)
+        .execute(&mut *tx)
+        .await?;
 
     let after: Vec<LeaveRow> = rows
         .iter()
@@ -1748,16 +1747,21 @@ async fn set_leaves(cx: &Cx, Json(form): Json<LeaveList>) -> Result<Json<Mutatio
 /// so this is not a fence — anybody editing a plan can name anybody. What keeps
 /// it honest is that every change goes on the record, with who made it and
 /// from which plan (`record_leave`).
-const LEAVE_SCOPE: &str = "
+fn leave_scope() -> String {
+    format!(
+        "
     SELECT CASE WHEN users.display_name = '' THEN users.email ELSE users.display_name END
       FROM project_members
       JOIN users ON users.id = project_members.user_id
-     WHERE project_members.project_id = ?1
+     WHERE project_members.project_id = ?1{}
     UNION
     SELECT TRIM(assignee) FROM tasks
      WHERE project_id = ?1 AND TRIM(assignee) <> ''
     UNION
-    SELECT name FROM project_assignees WHERE project_id = ?1";
+    SELECT name FROM project_assignees WHERE project_id = ?1",
+        crate::open_access::hide_shared()
+    )
+}
 
 /// One leave as stored: who, from, to, note, `off` or `on`.
 type LeaveRow = (String, String, String, String, String);

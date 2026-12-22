@@ -12,11 +12,10 @@ publish = false
 [dependencies]
 fugantt = { path = "../fugantt" }
 jiff.workspace = true
-# For the messages that have to be shown before there is an app to show them.
+# Every dialog there is. Not `tauri-plugin-dialog`: see the test in main.rs.
 rfd = { version = "0.18", default-features = false }
 # `custom-protocol` is how Tauri is told this is not its development server.
 tauri = { version = "2.13", features = ["custom-protocol"] }
-tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = "2.5"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }

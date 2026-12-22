@@ -175,6 +175,11 @@ impl Server {
 
 /// One request to a port of this machine, answered as the raw response.
 pub fn send(port: u16, method: &str, path: &str, headers: &[&str], body: &str) -> String {
+    send_bytes(port, method, path, headers, body.as_bytes())
+}
+
+/// The same, for a body that is a file.
+pub fn send_bytes(port: u16, method: &str, path: &str, headers: &[&str], body: &[u8]) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("つながらない");
     let mut head = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: */*\r\nConnection: close\r\nContent-Length: {}\r\n",
@@ -187,11 +192,23 @@ pub fn send(port: u16, method: &str, path: &str, headers: &[&str], body: &str) -
     head.push_str("\r\n");
 
     stream.write_all(head.as_bytes()).unwrap();
-    stream.write_all(body.as_bytes()).unwrap();
+    stream.write_all(body).unwrap();
 
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).expect("応答を読めなかった");
-    String::from_utf8_lossy(&raw).into_owned()
+
+    // A long page comes in pieces, and a piece can end in the middle of the
+    // very sentence a test is looking for.
+    let split = raw.windows(4).position(|window| window == b"\r\n\r\n");
+    let (head, body) = raw.split_at(split.map_or(raw.len(), |at| at + 4));
+    let head = String::from_utf8_lossy(head).into_owned();
+    let body = if head.to_lowercase().contains("transfer-encoding: chunked") {
+        unchunk(body)
+    } else {
+        body.to_vec()
+    };
+
+    head + &String::from_utf8_lossy(&body)
 }
 
 /// Joins a chunked body back together.

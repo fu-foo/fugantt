@@ -241,6 +241,15 @@ pub fn explain(loaded: &Loaded) -> String {
 /// a start says first, and what the drawer shows.
 pub const VERSION: &str = concat!("fugantt ", env!("CARGO_PKG_VERSION"));
 
+/// The same, by the name of whichever of the two programs is running.
+pub fn version() -> &'static str {
+    if crate::mode::is_solo() {
+        concat!("fugantt solo ", env!("CARGO_PKG_VERSION"))
+    } else {
+        VERSION
+    }
+}
+
 /// The text `--help` prints.
 pub fn help() -> String {
     let mut out = String::from(concat!(

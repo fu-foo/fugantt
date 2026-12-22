@@ -117,6 +117,19 @@ pub async fn shared_user(cx: &Cx) -> Result<crate::auth::User> {
     })
 }
 
+/// A condition that keeps that account out of a list of people, for a query
+/// that gathers names from a project's members.
+///
+/// On a shared server without sign-in "みんな" is somebody a task can be given
+/// to. To one person it is a stranger on their own plan.
+pub fn hide_shared() -> &'static str {
+    if crate::mode::is_solo() {
+        " AND users.id <> 'shared-account'"
+    } else {
+        ""
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

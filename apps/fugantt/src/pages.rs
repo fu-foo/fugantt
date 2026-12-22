@@ -146,7 +146,9 @@ async fn shell(cx: &Cx, slot: Result) -> Result {
                             <nav class="flex flex-col gap-1 text-sm">
                                 // Labelled, so it reads as the administrator's own group.
                                 <span class="px-3 pb-1 text-xs tracking-wide text-slate-400">(l.t("管理"))</span>
-                                drawer_link(href: "/users", label: l.t("ユーザー"))
+                                if !crate::mode::is_solo() {
+                                    drawer_link(href: "/users", label: l.t("ユーザー"))
+                                }
                                 drawer_link(href: "/admin", label: l.t("全体の設定"))
                             </nav>
                         }
@@ -163,7 +165,7 @@ async fn shell(cx: &Cx, slot: Result) -> Result {
                                     </button>
                                 </form>
                             }
-                            <p class="px-3 text-xs text-slate-400">(crate::config::VERSION)</p>
+                            <p class="px-3 text-xs text-slate-400">(crate::config::version())</p>
                         </div>
                     </aside>
                 }
@@ -224,7 +226,7 @@ async fn shell(cx: &Cx, slot: Result) -> Result {
                             None => "",
                         }
 
-                        match &user {
+                        match user.as_ref().filter(|_| !crate::mode::is_solo()) {
                             Some(user) => {
                                 <span
                                     class=(

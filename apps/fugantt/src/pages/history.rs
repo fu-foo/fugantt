@@ -61,7 +61,10 @@ async fn index(cx: &Cx) -> Result {
                                 (&l.stamp(change.at))
                             </span>
 
-                            <span class="w-28 shrink-0 truncate text-slate-500">(&change.actor)</span>
+                            // With one person there is nobody to tell apart.
+                            if !crate::mode::is_solo() {
+                                <span class="w-28 shrink-0 truncate text-slate-500">(&change.actor)</span>
+                            }
 
                             <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
                                 (&l.word(&change.action))

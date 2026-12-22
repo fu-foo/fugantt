@@ -807,7 +807,11 @@ async fn settings(cx: &Cx) -> Result {
                     </span>
                 </summary>
                 <p class="mt-1 text-sm text-slate-500">
-                    (l.t("メンバーとタスクに入っている名前が並びます。ここに名前を足せば、アカウントの無い人も選べます。色は全員で共通なので「全体の設定」で決めます。"))
+                    if crate::mode::is_solo() {
+                        (l.t("タスクに入っている名前が並びます。ここに足した名前も選べます。色は「全体の設定」で決めます。"))
+                    } else {
+                        (l.t("メンバーとタスクに入っている名前が並びます。ここに名前を足せば、アカウントの無い人も選べます。色は全員で共通なので「全体の設定」で決めます。"))
+                    }
                 </p>
 
                 if project.can_edit() {
@@ -1119,199 +1123,203 @@ async fn settings(cx: &Cx) -> Result {
 
             // --- access tokens ----------------------------------------------
 
-            <section id="tokens" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">(l.t("API トークン"))</h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    (l.t("ブラウザ以外からこのプロジェクトだけを読み書きするための API トークンです。"))
-                </p>
+            if !crate::mode::is_solo() {
+                <section id="tokens" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+                    <h2 class="text-lg font-semibold">(l.t("API トークン"))</h2>
+                    <p class="mt-1 text-sm text-slate-500">
+                        (l.t("ブラウザ以外からこのプロジェクトだけを読み書きするための API トークンです。"))
+                    </p>
 
-                if !issued.is_empty() {
-                    <div class="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
-                        <p class="text-sm font-medium text-blue-900">
-                            (l.t("いま作ったトークンです。この画面を離れると二度と出ません。"))
-                        </p>
-                        <code class="mt-2 block w-full break-all rounded-lg border border-blue-200 bg-white px-3 py-2 font-mono text-sm">
-                            (&issued)
-                        </code>
-                    </div>
-                }
-
-                if project.is_owner() {
-                    <form
-                        method="POST"
-                        action=(("/projects/", &project.id, "/tokens"))
-                        class="mt-4 flex flex-wrap items-end gap-3"
-                    >
-                        <div class="flex flex-1 flex-col gap-1">
-                            <label for="token-name" class="text-xs font-medium text-slate-500">
-                                (l.t("用途"))
-                            </label>
-                            <input
-                                id="token-name"
-                                name="name"
-                                placeholder=(l.t("週次の見直し"))
-                                class="w-full rounded-lg border border-slate-300 px-3 py-2"
-                            >
+                    if !issued.is_empty() {
+                        <div class="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
+                            <p class="text-sm font-medium text-blue-900">
+                                (l.t("いま作ったトークンです。この画面を離れると二度と出ません。"))
+                            </p>
+                            <code class="mt-2 block w-full break-all rounded-lg border border-blue-200 bg-white px-3 py-2 font-mono text-sm">
+                                (&issued)
+                            </code>
                         </div>
+                    }
 
-                        <div class="flex flex-col gap-1">
-                            <label for="token-role" class="text-xs font-medium text-slate-500">
-                                (l.t("権限"))
-                            </label>
-                            <select
-                                id="token-role"
-                                name="role"
-                                class="rounded-lg border border-slate-300 px-3 py-2"
-                            >
-                                <option value="viewer">(l.t("読むだけ"))</option>
-                                <option value="editor">(l.t("読み書き"))</option>
-                            </select>
-                        </div>
-
-                        <button
-                            class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
+                    if project.is_owner() {
+                        <form
+                            method="POST"
+                            action=(("/projects/", &project.id, "/tokens"))
+                            class="mt-4 flex flex-wrap items-end gap-3"
                         >
-                            (l.t("発行"))
-                        </button>
-                    </form>
-                } else {
-                    <p class="mt-4 text-sm text-slate-500">(l.t("トークンはオーナーが発行します。"))</p>
-                }
+                            <div class="flex flex-1 flex-col gap-1">
+                                <label for="token-name" class="text-xs font-medium text-slate-500">
+                                    (l.t("用途"))
+                                </label>
+                                <input
+                                    id="token-name"
+                                    name="name"
+                                    placeholder=(l.t("週次の見直し"))
+                                    class="w-full rounded-lg border border-slate-300 px-3 py-2"
+                                >
+                            </div>
 
-                if tokens.is_empty() {
-                    <p class="mt-6 text-sm text-slate-400">(l.t("まだありません。"))</p>
-                } else {
+                            <div class="flex flex-col gap-1">
+                                <label for="token-role" class="text-xs font-medium text-slate-500">
+                                    (l.t("権限"))
+                                </label>
+                                <select
+                                    id="token-role"
+                                    name="role"
+                                    class="rounded-lg border border-slate-300 px-3 py-2"
+                                >
+                                    <option value="viewer">(l.t("読むだけ"))</option>
+                                    <option value="editor">(l.t("読み書き"))</option>
+                                </select>
+                            </div>
+
+                            <button
+                                class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
+                            >
+                                (l.t("発行"))
+                            </button>
+                        </form>
+                    } else {
+                        <p class="mt-4 text-sm text-slate-500">(l.t("トークンはオーナーが発行します。"))</p>
+                    }
+
+                    if tokens.is_empty() {
+                        <p class="mt-6 text-sm text-slate-400">(l.t("まだありません。"))</p>
+                    } else {
+                        <ul class="mt-6 divide-y divide-slate-100 border-t border-slate-100">
+                            for token in &tokens {
+                                <li class="flex items-center gap-4 py-2.5">
+                                    <span class="text-sm">
+                                        if token.name.is_empty() { (l.t("（名前なし）")) } else { (&token.name) }
+                                    </span>
+                                    <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+                                        if token.role == "editor" { (l.t("読み書き")) } else { (l.t("読むだけ")) }
+                                    </span>
+                                    <span class="text-xs text-slate-400">
+                                        match token.last_used {
+                                            Some(at) => (&format!("{} {}", l.t("最終利用"), l.day(at))),
+                                            None => (l.t("未使用")),
+                                        }
+                                    </span>
+
+                                    if project.is_owner() {
+                                        <form
+                                            method="POST"
+                                            action=(("/projects/", &project.id, "/tokens/remove"))
+                                            class="ml-auto"
+                                        >
+                                            <input type="hidden" name="id" value=(&token.id)>
+                                            <button class="text-sm text-slate-400 hover:text-red-600">
+                                                (l.t("失効"))
+                                            </button>
+                                        </form>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <details class="mt-6">
+                        <summary class="cursor-pointer text-sm text-slate-500">(l.t("使い方"))</summary>
+                        <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 font-mono text-xs">(&usage)</pre>
+                    </details>
+                </section>
+            }
+
+            // --- members ----------------------------------------------------
+
+            if !crate::mode::is_solo() {
+                <section id="members" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
+                    <h2 class="text-lg font-semibold">(l.t("メンバー"))</h2>
+
+                    if project.is_owner() {
+                        <form
+                            method="POST"
+                            action=(("/projects/", &project.id, "/members"))
+                            class="mt-4 flex flex-wrap items-end gap-3"
+                        >
+                            <div class="flex flex-1 flex-col gap-1">
+                                <label for="member-email" class="text-xs font-medium text-slate-500">
+                                    (l.t("ユーザー名"))
+                                </label>
+                                // The account list is the whole set, so there is no
+                                // reason to type a name — and typing invites typos.
+                                <select
+                                    id="member-email"
+                                    name="email"
+                                    required=""
+                                    class="w-full rounded-lg border border-slate-300 px-3 py-2"
+                                >
+                                    for account in &accounts {
+                                        <option value=(&account.email)>
+                                            if account.display_name.is_empty() {
+                                                (&account.email)
+                                            } else {
+                                                (&format!("{}（{}）", account.display_name, account.email))
+                                            }
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="flex flex-col gap-1">
+                                <label for="member-role" class="text-xs font-medium text-slate-500">
+                                    (l.t("権限"))
+                                </label>
+                                <select
+                                    id="member-role"
+                                    name="role"
+                                    class="rounded-lg border border-slate-300 px-3 py-2"
+                                >
+                                    <option value="editor">(l.t("編集者"))</option>
+                                    <option value="viewer">(l.t("閲覧者"))</option>
+                                    <option value="owner">(l.t("オーナー"))</option>
+                                </select>
+                            </div>
+
+                            <button
+                                class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
+                            >
+                                (l.t("追加・更新"))
+                            </button>
+                        </form>
+                    }
+
                     <ul class="mt-6 divide-y divide-slate-100 border-t border-slate-100">
-                        for token in &tokens {
+                        for member in &members {
                             <li class="flex items-center gap-4 py-2.5">
                                 <span class="text-sm">
-                                    if token.name.is_empty() { (l.t("（名前なし）")) } else { (&token.name) }
-                                </span>
-                                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-                                    if token.role == "editor" { (l.t("読み書き")) } else { (l.t("読むだけ")) }
-                                </span>
-                                <span class="text-xs text-slate-400">
-                                    match token.last_used {
-                                        Some(at) => (&format!("{} {}", l.t("最終利用"), l.day(at))),
-                                        None => (l.t("未使用")),
+                                    if member.display_name.is_empty() {
+                                        (&member.email)
+                                    } else {
+                                        (&member.display_name)
                                     }
+                                </span>
+                                // The address only when it adds something.
+                                if !member.display_name.is_empty() {
+                                    <span class="text-xs text-slate-400">(&member.email)</span>
+                                }
+                                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+                                    (role_label(&member.role))
                                 </span>
 
                                 if project.is_owner() {
                                     <form
                                         method="POST"
-                                        action=(("/projects/", &project.id, "/tokens/remove"))
+                                        action=(("/projects/", &project.id, "/members/remove"))
                                         class="ml-auto"
                                     >
-                                        <input type="hidden" name="id" value=(&token.id)>
+                                        <input type="hidden" name="user_id" value=(&member.user_id)>
                                         <button class="text-sm text-slate-400 hover:text-red-600">
-                                            (l.t("失効"))
+                                            (l.t("外す"))
                                         </button>
                                     </form>
                                 }
                             </li>
                         }
                     </ul>
-                }
-
-                <details class="mt-6">
-                    <summary class="cursor-pointer text-sm text-slate-500">(l.t("使い方"))</summary>
-                    <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 font-mono text-xs">(&usage)</pre>
-                </details>
-            </section>
-
-            // --- members ----------------------------------------------------
-
-            <section id="members" class="mt-6 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="text-lg font-semibold">(l.t("メンバー"))</h2>
-
-                if project.is_owner() {
-                    <form
-                        method="POST"
-                        action=(("/projects/", &project.id, "/members"))
-                        class="mt-4 flex flex-wrap items-end gap-3"
-                    >
-                        <div class="flex flex-1 flex-col gap-1">
-                            <label for="member-email" class="text-xs font-medium text-slate-500">
-                                (l.t("ユーザー名"))
-                            </label>
-                            // The account list is the whole set, so there is no
-                            // reason to type a name — and typing invites typos.
-                            <select
-                                id="member-email"
-                                name="email"
-                                required=""
-                                class="w-full rounded-lg border border-slate-300 px-3 py-2"
-                            >
-                                for account in &accounts {
-                                    <option value=(&account.email)>
-                                        if account.display_name.is_empty() {
-                                            (&account.email)
-                                        } else {
-                                            (&format!("{}（{}）", account.display_name, account.email))
-                                        }
-                                    </option>
-                                }
-                            </select>
-                        </div>
-
-                        <div class="flex flex-col gap-1">
-                            <label for="member-role" class="text-xs font-medium text-slate-500">
-                                (l.t("権限"))
-                            </label>
-                            <select
-                                id="member-role"
-                                name="role"
-                                class="rounded-lg border border-slate-300 px-3 py-2"
-                            >
-                                <option value="editor">(l.t("編集者"))</option>
-                                <option value="viewer">(l.t("閲覧者"))</option>
-                                <option value="owner">(l.t("オーナー"))</option>
-                            </select>
-                        </div>
-
-                        <button
-                            class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500"
-                        >
-                            (l.t("追加・更新"))
-                        </button>
-                    </form>
-                }
-
-                <ul class="mt-6 divide-y divide-slate-100 border-t border-slate-100">
-                    for member in &members {
-                        <li class="flex items-center gap-4 py-2.5">
-                            <span class="text-sm">
-                                if member.display_name.is_empty() {
-                                    (&member.email)
-                                } else {
-                                    (&member.display_name)
-                                }
-                            </span>
-                            // The address only when it adds something.
-                            if !member.display_name.is_empty() {
-                                <span class="text-xs text-slate-400">(&member.email)</span>
-                            }
-                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-                                (role_label(&member.role))
-                            </span>
-
-                            if project.is_owner() {
-                                <form
-                                    method="POST"
-                                    action=(("/projects/", &project.id, "/members/remove"))
-                                    class="ml-auto"
-                                >
-                                    <input type="hidden" name="user_id" value=(&member.user_id)>
-                                    <button class="text-sm text-slate-400 hover:text-red-600">
-                                        (l.t("外す"))
-                                    </button>
-                                </form>
-                            }
-                        </li>
-                    }
-                </ul>
-            </section>
+                </section>
+            }
 
             // --- delete -----------------------------------------------------
 
@@ -1319,7 +1327,11 @@ async fn settings(cx: &Cx) -> Result {
                 <section id="delete" class="mt-6 rounded-xl border border-red-200 bg-white p-6">
                     <h2 class="text-lg font-semibold">(l.t("プロジェクトの削除"))</h2>
                     <p class="mt-1 text-xs text-slate-500">
-                        (l.t("タスク・履歴・設定・APIトークンもすべて消えます。元に戻せません。"))
+                        if crate::mode::is_solo() {
+                            (l.t("タスク・履歴・設定もすべて消えます。元に戻せません。"))
+                        } else {
+                            (l.t("タスク・履歴・設定・APIトークンもすべて消えます。元に戻せません。"))
+                        }
                     </p>
                     <form method="POST" action=(("/projects/", &project.id, "/remove")) class="mt-4">
                         <button

@@ -36,7 +36,36 @@ A Gantt chart you edit from the keyboard. Rust (Topcoat + SQLite), one binary.
 
 ## Install
 
-Four binaries on every [release](https://github.com/fu-foo/fugantt/releases). Each holds one executable, with nothing else to install.
+There are two, with the same screens and the same features.
+
+| | |
+| --- | --- |
+| **For yourself** → [fugantt solo](#for-yourself-fugantt-solo) | A Windows app. Open it and the plan is there: no sign-in, no browser |
+| **For a team** → fugantt (from here down) | One server that everybody opens in their own browser. Also the one for macOS and Linux |
+
+A plan kept in solo can be moved to fugantt later.
+
+### For yourself: fugantt solo
+
+1. Download `fugantt-solo-windows-x86_64.zip` from [Releases](https://github.com/fu-foo/fugantt/releases)
+2. Unzip it anywhere
+3. Double-click `fugantt-solo.exe`
+
+- The first run says "**Windows protected your PC**" — it is unsigned. "More info" → "Run anyway"
+- It draws its window with Microsoft Edge WebView2, which Windows 11 comes with. Without it, the app
+  says where to get it
+- The data is in `%LOCALAPPDATA%\fugantt-solo\fugantt.db`, apart from fugantt's, so the two can be installed side by side
+- Updating is replacing the executable; the data stays. With Scoop, `scoop install fugantt-solo` installs it and
+  `scoop update fugantt-solo` updates it (add the bucket as [below](#windows))
+- There is no sign-in, no sharing and no API ([what differs](docs/reference.en.md#fugantt-solo))
+
+**To move to a fugantt you share**, use "Export as JSON (tasks + settings)" in each project and import the files there.
+The change history does not move. Do not use a backup for this: restoring one from solo into fugantt leaves no account
+anyone can sign in with.
+
+### For a team: fugantt
+
+Besides solo, four binaries on every [release](https://github.com/fu-foo/fugantt/releases). Each holds one executable, with nothing else to install.
 
 | | |
 | --- | --- |
@@ -235,10 +264,14 @@ cargo install topcoat-cli --version 0.5.0
 cd apps/fugantt
 cargo-topcoat dev                    # http://127.0.0.1:1861, rebuilt on save
 cargo build --release -p fugantt     # one executable, static files embedded
+cargo run -p fugantt-solo            # the window for one person
 ```
 
 > `cargo-topcoat dev`, not `cargo topcoat dev`: topcoat-cli 0.5.0 cannot read its arguments when called as a cargo
 > subcommand. `cargo run -p fugantt` works too.
+
+`fugantt-solo` opens on a Mac too, but anything that asks first (delete, import, restore) does nothing there.
+Only the Windows build is released; try those on Windows.
 
 After changing the grid (TypeScript), run `npm run build` in `crates/fu-gantt-web/web` and commit `dist/` with it.
 
@@ -247,6 +280,7 @@ After changing the grid (TypeScript), run `npm run build` in `crates/fu-gantt-we
 | Place | What |
 |---|---|
 | `apps/fugantt` | fugantt itself: the database, sign-in, pages and API |
+| `apps/fugantt-solo` | The window for one person. It runs `apps/fugantt` as it is, pages and all |
 | `crates/fu-calendar` | Japanese public holidays, worked out from the rules. No dependencies |
 | `crates/fu-gantt-core` | The chart's arithmetic, and the JSON the grid and its host exchange |
 | `crates/fu-gantt-web` | The grid (`grid.ts`) and its built files |

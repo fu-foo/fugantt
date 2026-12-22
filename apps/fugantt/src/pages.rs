@@ -174,8 +174,9 @@ async fn shell(cx: &Cx, slot: Result) -> Result {
                 }
 
                 // A standing reminder, not a one-off warning at startup that
-                // nobody was there to read.
-                if crate::open_access::enabled() {
+                // nobody was there to read. One person's own app has nobody to
+                // be reminded about.
+                if crate::open_access::enabled() && !crate::mode::is_solo() {
                     <p class="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
                         (l.t("認証なしで動いています。この URL に届く人は全員が全プロジェクトを読み書きできます。"))
                     </p>

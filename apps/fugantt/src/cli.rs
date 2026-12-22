@@ -91,7 +91,7 @@ async fn serve(settings: config::Loaded) -> Result<(), Box<dyn Error>> {
     }
 
     let path = db::path();
-    let app = crate::open(&path).await?;
+    let app = crate::open(&path, crate::Mode::Server).await?;
 
     // Said out loud, and as an absolute path. The default moved to a per-user
     // directory, and "which file am I looking at" must never be a question a

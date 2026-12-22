@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["apps/fugantt", "crates/fu-calendar", "crates/fu-gantt-core", "crates/fu-gantt-web", "examples/minimal-host"]
+members = ["apps/fugantt", "apps/fugantt-solo", "crates/fu-calendar", "crates/fu-gantt-core", "crates/fu-gantt-web", "examples/minimal-host"]
+# Not the desktop app: on Linux it wants WebKitGTK, which nothing else here does.
+default-members = ["apps/fugantt", "crates/fu-calendar", "crates/fu-gantt-core", "crates/fu-gantt-web", "examples/minimal-host"]
 
 [workspace.package]
 edition = "2024"

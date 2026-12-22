@@ -9,13 +9,14 @@
 mod log;
 mod place;
 mod port;
+mod save;
 mod server;
 
 use std::sync::Mutex;
 
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl,
-    webview::{NewWindowResponse, WebviewWindowBuilder},
+    webview::{DownloadEvent, NewWindowResponse, WebviewWindowBuilder},
 };
 
 const NAME: &str = "fugantt solo";
@@ -48,6 +49,7 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Err(message) = open(app.handle()) {
                 log::line(&message);
@@ -96,6 +98,7 @@ fn open(app: &AppHandle) -> Result<(), String> {
 
     let running = server::start(&dir)?;
     let port = running.port;
+    let key = running.key.clone();
     let first = format!(
         "http://127.0.0.1:{port}{}",
         fugantt::solo::enter_path(&running.key)
@@ -103,17 +106,33 @@ fn open(app: &AppHandle) -> Result<(), String> {
     app.manage::<Server>(Mutex::new(Some(running)));
 
     let first = Url::parse(&first).map_err(|error| error.to_string())?;
+    let (going, sent) = (app.clone(), app.clone());
+    let key_for_sent = key.clone();
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(first))
         .title(NAME)
         .inner_size(1280.0, 800.0)
         .zoom_hotkeys_enabled(true)
         .data_directory(dir.join("webview"))
         .on_navigation(move |url| {
-            let ours = stays(url, port);
-            if !ours {
+            if !stays(url, port) {
                 outside(url);
+                return false;
             }
-            ours
+            if fugantt::solo::is_download(url.path()) {
+                save::offer(&going, url.clone(), key.clone());
+                return false;
+            }
+            true
+        })
+        // Nothing should get this far; if a new kind of export does, it is
+        // still saved rather than lost.
+        .on_download(move |_, event| {
+            if let DownloadEvent::Requested { url, .. } = event
+                && stays(&url, port)
+            {
+                save::offer(&sent, url, key_for_sent.clone());
+            }
+            false
         })
         .on_new_window(move |url, _| {
             outside(&url);

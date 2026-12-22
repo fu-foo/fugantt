@@ -6,7 +6,7 @@ mod common;
 use std::sync::LazyLock;
 
 use common::solo::{KEY, Solo, header, start, status};
-use fugantt::solo::{COOKIE, enter_path};
+use fugantt::solo::{COOKIE, enter_path, is_download};
 
 static APP: LazyLock<Solo> = LazyLock::new(|| start("solo", |_| {}));
 
@@ -77,4 +77,29 @@ fn a_change_from_another_port_is_refused() {
     );
 
     assert_eq!(status(&answer), 403);
+}
+
+/// The window saves these itself, so it has to recognise every one.
+#[test]
+fn every_download_is_known() {
+    let project = APP.project("downloads");
+
+    for (path, query) in [
+        (format!("{project}/export.xlsx"), ""),
+        (format!("{project}/export.json"), "?settings=1"),
+        (format!("{project}/export.json"), "?settings=0"),
+        ("/admin/backup.db".to_owned(), ""),
+    ] {
+        let answer = APP.get(&format!("{path}{query}"));
+        assert_eq!(status(&answer), 200, "{path}");
+        assert!(
+            header(&answer, "content-disposition").is_some_and(|it| it.starts_with("attachment")),
+            "{path}"
+        );
+        assert!(is_download(&path), "{path}");
+    }
+
+    for path in [&project, &format!("{project}/import.json"), "/", "/admin"] {
+        assert!(!is_download(path), "{path}");
+    }
 }

@@ -19,8 +19,12 @@ async fn give_to_yamada(path: &Path) {
          VALUES ('yamada', 'yamada', 'x', 0, '山田花子', 'editor')",
         "UPDATE projects SET owner_id = 'yamada' WHERE id = 'golden'",
         "UPDATE project_members SET user_id = 'yamada' WHERE project_id = 'golden'",
-        "DELETE FROM users WHERE id = 'shared-account'
-            AND NOT EXISTS (SELECT 1 FROM projects WHERE owner_id = 'shared-account')",
+        // A team that began without sign-in and later turned it on has this
+        // account still, and will have shut it out.
+        "INSERT INTO users (id, email, password_hash, created_at, base_role)
+         VALUES ('shared-account', '共有アカウント', '', 0, 'none')
+         ON CONFLICT (id) DO UPDATE SET base_role = 'none'",
+        "UPDATE project_members SET role = 'viewer' WHERE user_id = 'shared-account'",
     ] {
         sqlx::query(statement).execute(&pool).await.unwrap();
     }
@@ -55,8 +59,11 @@ fn everything_in_it_can_be_seen_and_changed() {
     assert_eq!(status(&list), 200);
     assert!(list.contains("リリース計画") && list.contains("空の計画"));
 
-    let made = app.json("/api/projects/golden/tasks", "{}");
-    assert_eq!(status(&made), 200, "{made}");
+    for project in ["golden", "empty"] {
+        let made = app.json(&format!("/api/projects/{project}/tasks"), "{}");
+        assert_eq!(status(&made), 200, "{project}: {made}");
+    }
+    assert_eq!(status(&app.get("/admin")), 200, "戻す画面まで無くなった");
 
     let grid = json(&app.get("/api/projects/golden/grid"));
     let names: Vec<_> = grid["assignees"]

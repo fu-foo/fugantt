@@ -192,6 +192,7 @@ async fn show(cx: &Cx) -> Result {
         <div
             id="fugantt-grid"
             data-project=(&project.id)
+            data-alone=(crate::mode::is_solo().then_some("1"))
             class="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
         >
             <p class="px-5 py-16 text-center text-slate-400">(l.t("読み込み中…"))</p>

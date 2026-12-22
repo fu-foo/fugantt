@@ -279,3 +279,10 @@ fn a_plan_moves_as_json() {
     assert_eq!(rows(&came), rows(&sent));
     assert!(rows(&came).contains(&("設計".into(), "田中".into())));
 }
+
+/// Told to the grid, which draws its own menus: nobody to share a view with.
+#[test]
+fn the_grid_knows_there_is_one_person() {
+    let project = APP.project("alone");
+    assert!(APP.get(&project).contains("data-alone=\"1\""));
+}
